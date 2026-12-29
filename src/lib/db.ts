@@ -1,4 +1,5 @@
-import { readdir, readFile } from "node:fs/promises";
+import { mkdir, readdir, readFile } from "node:fs/promises";
+import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
 
@@ -61,16 +62,31 @@ export async function withTransaction<T>(fn: (query: QueryFn) => Promise<T>): Pr
   });
 }
 
+function localDataDir(): string | undefined {
+  const configured = process.env.CHALLENGE_DATA_DIR?.trim() ?? "";
+  if (configured !== "") return configured;
+  if (process.env.NODE_ENV === "production") return undefined;
+  return ".pglite";
+}
+
+function migrationsDir(): string {
+  const configured = process.env.CHALLENGE_MIGRATIONS_DIR?.trim() ?? "";
+  return configured !== "" ? configured : "migrations";
+}
+
 async function startLocal(): Promise<PGlite> {
-  const db = new PGlite(process.env.NODE_ENV === "production" ? undefined : ".pglite");
+  const dataDir = localDataDir();
+  if (dataDir) await mkdir(dataDir, { recursive: true });
+  const db = new PGlite(dataDir);
   try {
     await db.exec("create table if not exists schema_migrations (name text primary key)");
     const done = new Set(
       (await db.query<{ name: string }>("select name from schema_migrations")).rows.map((r) => r.name),
     );
-    const files = (await readdir("migrations").catch(() => [])).filter((f) => f.endsWith(".sql")).sort();
+    const migrationRoot = migrationsDir();
+    const files = (await readdir(migrationRoot).catch(() => [])).filter((f) => f.endsWith(".sql")).sort();
     for (const file of files.filter((f) => !done.has(f))) {
-      const migration = await readFile(`migrations/${file}`, "utf8");
+      const migration = await readFile(path.join(migrationRoot, file), "utf8");
       await db.transaction(async (tx) => {
         await tx.exec(migration);
         await tx.query("insert into schema_migrations (name) values ($1)", [file]);
