@@ -114,7 +114,7 @@ test("rules name the configured weigh-in refs", () => {
     challengeRules("Tereasa or Jordan")[2],
     "Weigh in each Tuesday by 12:00 PM noon MT with Tereasa or Jordan",
   );
-  assert.equal(challengeRules().join("\n").includes("Misty"), false);
+  assert.equal(challengeRules().some((rule) => rule.includes("Tereasa or Leslie")), true);
 });
 
 test("next weigh-in uses Mountain Time noon cutoffs", () => {
