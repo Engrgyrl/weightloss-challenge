@@ -1,5 +1,6 @@
 import { jsonError, privateJson, rejectCrossSite, requireAdmin } from "@/lib/auth";
-import { setOnTime, upsertWeighIn } from "@/lib/store";
+import { buildWeeks, cutoffPassed } from "@/lib/challenge";
+import { getChallengeSettings, setOnTime, upsertWeighIn } from "@/lib/store";
 import { cleanWeek, cleanWeight } from "@/lib/validate";
 
 export async function PUT(request: Request) {
@@ -30,7 +31,14 @@ export async function PUT(request: Request) {
 
   const weight = cleanWeight(body.weight);
   if (weight === undefined) return jsonError(400, "Enter a weight between 50 and 800.");
-  const onTime = typeof body.onTime === "boolean" ? body.onTime : true;
+  const settings = await getChallengeSettings(viewer.stage);
+  const weekDate = buildWeeks(settings).find((item) => item.week === week)?.date;
+  const onTime =
+    typeof body.onTime === "boolean"
+      ? body.onTime
+      : weekDate
+        ? !cutoffPassed(weekDate, new Date(), settings.cutoffTime)
+        : true;
   const saved = await upsertWeighIn(viewer.stage, body.participantId, week, weight, onTime);
   if (!saved) return jsonError(404, "Participant not found.");
   return privateJson({ ok: true });

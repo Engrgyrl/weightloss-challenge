@@ -1,7 +1,9 @@
 import {
   DRAWING_WEEKS,
-  WEEKS,
+  buildWeeks,
   challengeRules,
+  defaultSchedule,
+  formatCutoffTime,
   formatMoney,
   formatPercent,
   nextWeighIn,
@@ -11,6 +13,7 @@ import {
   qualifiesForOverall,
   rankParticipants,
   weeklyPercents,
+  type ChallengeSchedule,
   type ParticipantRecord,
 } from "./challenge";
 import type { DrawingRecord } from "./store";
@@ -20,6 +23,7 @@ export type PublicWeekCell = {
   percent: number | null;
   display: string;
   qualified: boolean;
+  dateLabel: string;
 };
 
 export type PublicLeaderboardRow = {
@@ -37,7 +41,9 @@ export type PublicDashboard = {
     endLabel: string;
     nextWeighInLabel: string;
     nextWeighInName: string;
+    cutoffLabel: string;
     complete: boolean;
+    weeks: Array<{ week: number; label: string; shortLabel: string; displayDate: string }>;
   };
   pot: {
     totalDisplay: string;
@@ -83,11 +89,14 @@ export function buildPublicDashboard(input: {
   drawings: DrawingRecord[];
   entryFeeCents: number;
   weighInRefs?: string;
+  schedule?: ChallengeSchedule;
   now?: Date;
 }): PublicDashboard {
+  const schedule = input.schedule ?? defaultSchedule();
+  const weeks = buildWeeks(schedule);
   const paidCount = input.participants.filter((person) => person.feePaid).length;
   const pot = potBreakdown(paidCount, input.entryFeeCents);
-  const next = nextWeighIn(input.now);
+  const next = nextWeighIn(input.now, schedule);
   const drawingByWeek = new Map(input.drawings.map((drawing) => [drawing.week, drawing]));
 
   const leaderboard = rankParticipants(
@@ -104,6 +113,7 @@ export function buildPublicDashboard(input: {
             percent,
             display: formatPercent(percent),
             qualified: percent != null && percent > 1,
+            dateLabel: weeks.find((item) => item.week === week)?.displayDate ?? "",
           };
         }),
         totalDisplay: formatPercent(totalPercent),
@@ -129,11 +139,18 @@ export function buildPublicDashboard(input: {
   return {
     challenge: {
       name: "6-Week Weightloss Challenge",
-      startLabel: "Tue, Jan 5, 2027",
-      endLabel: "Tue, Feb 16, 2027",
+      startLabel: weeks[0].displayDate,
+      endLabel: weeks[6].displayDate,
       nextWeighInLabel: next.cutoffLabel,
       nextWeighInName: next.week ? next.week.label : "Complete",
+      cutoffLabel: `${formatCutoffTime(schedule.cutoffTime)} MT`,
       complete: next.complete,
+      weeks: weeks.map((week) => ({
+        week: week.week,
+        label: week.label,
+        shortLabel: week.shortLabel,
+        displayDate: week.displayDate,
+      })),
     },
     pot: {
       totalDisplay: formatMoney(pot.totalCents),
@@ -145,7 +162,7 @@ export function buildPublicDashboard(input: {
     },
     leaderboard,
     drawings: DRAWING_WEEKS.map((week) => {
-      const meta = WEEKS.find((item) => item.week === week)!;
+      const meta = weeks.find((item) => item.week === week)!;
       const recorded = drawingByWeek.get(week);
       return {
         week,
@@ -164,7 +181,7 @@ export function buildPublicDashboard(input: {
       winnerNames,
       ready: winnerNames.length > 0,
     },
-    rules: challengeRules(input.weighInRefs),
+    rules: challengeRules(input.weighInRefs, schedule),
   };
 }
 
@@ -183,7 +200,14 @@ export function findForbiddenPublicKeys(value: unknown, path = ""): string[] {
 }
 
 export function leaderboardCsv(dashboard: PublicDashboard): string {
-  const header = ["Rank", "Name", "Week 1 %", "Week 2 %", "Week 3 %", "Week 4 %", "Week 5 %", "Week 6 %", "Total % Lost"];
+  const header = [
+    "Rank",
+    "Name",
+    ...dashboard.challenge.weeks
+      .filter((week) => week.week > 0)
+      .map((week) => `${week.label} (${week.displayDate}) %`),
+    "Total % Lost",
+  ];
   const rows = dashboard.leaderboard.map((row) => [
     String(row.rank),
     row.name,

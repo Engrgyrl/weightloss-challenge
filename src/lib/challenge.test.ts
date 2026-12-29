@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  buildWeeks,
   challengeRules,
   cutoffPassed,
+  defaultSchedule,
   formatPercent,
   nextWeighIn,
   participantTotalPercent,
@@ -102,17 +104,26 @@ test("public dashboard never includes raw weights", () => {
   assert.equal(JSON.stringify(dashboard).includes("196"), false);
   assert.equal(dashboard.leaderboard[0]?.weeks[0]?.display, "2.00%");
   assert.match(leaderboardCsv(dashboard), /Alex/);
+  assert.match(leaderboardCsv(dashboard), /Tue, Jan 12, 2027/);
   assert.equal(leaderboardCsv(dashboard).includes("200"), false);
 });
 
 test("rules name the configured weigh-in refs", () => {
   assert.equal(
     challengeRules()[2],
-    "Weigh in each Tuesday by 12:00 PM noon MT with Tereasa or Leslie",
+    "Weigh in each Tuesday by 12:00 PM MT with Tereasa or Leslie",
   );
   assert.equal(
     challengeRules("Tereasa or Jordan")[2],
-    "Weigh in each Tuesday by 12:00 PM noon MT with Tereasa or Jordan",
+    "Weigh in each Tuesday by 12:00 PM MT with Tereasa or Jordan",
+  );
+  assert.deepEqual(
+    buildWeeks().map((week) => week.date),
+    ["2027-01-05", "2027-01-12", "2027-01-19", "2027-01-26", "2027-02-02", "2027-02-09", "2027-02-16"],
+  );
+  assert.equal(
+    buildWeeks({ ...defaultSchedule(), weekDateOverrides: { 2: "2027-01-20" } })[2]?.date,
+    "2027-01-20",
   );
   assert.equal(challengeRules().some((rule) => rule.includes("Tereasa or Leslie")), true);
 });
@@ -124,4 +135,6 @@ test("next weigh-in uses Mountain Time noon cutoffs", () => {
   const afterNoon = new Date("2027-01-05T19:01:00.000Z"); // 12:01 PM MT
   assert.equal(cutoffPassed("2027-01-05", afterNoon), true);
   assert.equal(nextWeighIn(afterNoon).week?.week, 1);
+  assert.equal(cutoffPassed("2027-01-05", afterNoon, "13:00"), false);
+  assert.equal(nextWeighIn(beforeStart).cutoffLabel, "Tue, Jan 5, 2027 · 12:00 PM MT");
 });

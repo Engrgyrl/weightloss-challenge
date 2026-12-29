@@ -1,11 +1,13 @@
 import {
-  WEEKS,
+  buildWeeks,
+  defaultSchedule,
   formatPercent,
   participantTotalPercent,
   qualifiesForDrawing,
   weeklyPercents,
   weightForWeek,
   onTimeForWeek,
+  type ChallengeSchedule,
   type ParticipantRecord,
   type WeekNumber,
 } from "./challenge";
@@ -27,7 +29,11 @@ export type AdminParticipant = {
   totalDisplay: string;
 };
 
-export function buildAdminParticipants(participants: ParticipantRecord[]): AdminParticipant[] {
+export function buildAdminParticipants(
+  participants: ParticipantRecord[],
+  schedule: ChallengeSchedule = defaultSchedule(),
+): AdminParticipant[] {
+  const weeks = buildWeeks(schedule);
   return participants.map((person) => {
     const percents = weeklyPercents(person);
     const totalPercent = participantTotalPercent(person);
@@ -35,7 +41,7 @@ export function buildAdminParticipants(participants: ParticipantRecord[]): Admin
       id: person.id,
       name: person.name,
       feePaid: person.feePaid,
-      weeks: WEEKS.map((meta) => {
+      weeks: weeks.map((meta) => {
         const weeklyPercent = meta.week === 0 ? null : percents[meta.week - 1];
         return {
           week: meta.week,
@@ -62,24 +68,16 @@ export function adminBackupCsv(input: {
   participants: ParticipantRecord[];
   drawings: DrawingRecord[];
   entryFeeCents: number;
+  schedule?: ChallengeSchedule;
 }): string {
+  const weeks = buildWeeks(input.schedule ?? defaultSchedule());
   const header = [
     "Name",
     "Fee Paid",
-    "Start Weight",
-    "Start On Time",
-    "Week 1 Weight",
-    "Week 1 On Time",
-    "Week 2 Weight",
-    "Week 2 On Time",
-    "Week 3 Weight",
-    "Week 3 On Time",
-    "Week 4 Weight",
-    "Week 4 On Time",
-    "Week 5 Weight",
-    "Week 5 On Time",
-    "Week 6 Weight",
-    "Week 6 On Time",
+    ...weeks.flatMap((week) => [
+      `${week.week === 0 ? "Start" : week.label} Weight (${week.displayDate})`,
+      `${week.week === 0 ? "Start" : week.label} On Time`,
+    ]),
     "Total % Lost",
   ];
   const rows = input.participants.map((person) => {

@@ -1,11 +1,16 @@
 import { sql, withTransaction, type QueryFn } from "./db";
 import {
+  DEFAULT_CUTOFF_TIME,
+  DEFAULT_START_DATE,
   DEFAULT_WEIGH_IN_REFS,
   parseWeight,
+  type ChallengeSchedule,
   type ParticipantRecord,
+  type WeekDateOverrides,
   type WeekNumber,
   type WeighInRecord,
 } from "./challenge";
+import { cleanCutoffTime, cleanIsoDate, cleanWeekDateOverrides } from "./validate";
 
 export type AppStage = "production" | "preview";
 
@@ -32,6 +37,14 @@ type DrawingRow = {
 type SettingsRow = {
   entry_fee_cents: number;
   weigh_in_refs: string;
+  start_date: string | Date;
+  cutoff_time: string;
+  week_date_overrides: string;
+};
+
+export type ChallengeSettings = ChallengeSchedule & {
+  entryFeeCents: number;
+  weighInRefs: string;
 };
 
 export type DrawingRecord = {
@@ -71,6 +84,61 @@ export async function setWeighInRefs(stage: AppStage, refs: string): Promise<voi
     `insert into settings (stage, entry_fee_cents, weigh_in_refs) values ($1, 2000, $2)
      on conflict (stage) do update set weigh_in_refs = excluded.weigh_in_refs`,
     [stage, refs],
+  );
+}
+
+function isoDate(value: string | Date): string {
+  if (typeof value === "string") return value.slice(0, 10);
+  const year = value.getUTCFullYear();
+  const month = String(value.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(value.getUTCDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function parseOverrides(raw: string | null | undefined): WeekDateOverrides {
+  if (!raw) return {};
+  try {
+    return cleanWeekDateOverrides(JSON.parse(raw)) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+export async function getChallengeSettings(stage: AppStage): Promise<ChallengeSettings> {
+  const rows = await sql<SettingsRow>(
+    `select entry_fee_cents, weigh_in_refs, start_date, cutoff_time, week_date_overrides
+     from settings where stage = $1`,
+    [stage],
+  );
+  const row = rows[0];
+  return {
+    entryFeeCents: row?.entry_fee_cents ?? 2000,
+    weighInRefs: row?.weigh_in_refs?.trim() || DEFAULT_WEIGH_IN_REFS,
+    startDate: row?.start_date ? isoDate(row.start_date) : DEFAULT_START_DATE,
+    cutoffTime: cleanCutoffTime(row?.cutoff_time) ?? DEFAULT_CUTOFF_TIME,
+    weekDateOverrides: parseOverrides(row?.week_date_overrides),
+  };
+}
+
+export async function setChallengeSchedule(
+  stage: AppStage,
+  patch: { startDate?: string; cutoffTime?: string; weekDateOverrides?: WeekDateOverrides },
+): Promise<void> {
+  const current = await getChallengeSettings(stage);
+  const startDate = patch.startDate ?? current.startDate;
+  const cutoffTime = patch.cutoffTime ?? current.cutoffTime;
+  const weekDateOverrides = patch.weekDateOverrides ?? current.weekDateOverrides;
+  if (!cleanIsoDate(startDate) || !cleanCutoffTime(cutoffTime)) {
+    throw new Error("Challenge schedule is invalid.");
+  }
+  await sql(
+    `insert into settings (stage, entry_fee_cents, start_date, cutoff_time, week_date_overrides)
+     values ($1, 2000, $2, $3, $4)
+     on conflict (stage) do update set
+       start_date = excluded.start_date,
+       cutoff_time = excluded.cutoff_time,
+       week_date_overrides = excluded.week_date_overrides`,
+    [stage, startDate, cutoffTime, JSON.stringify(weekDateOverrides)],
   );
 }
 
@@ -230,22 +298,27 @@ export type BackupPayload = {
   exportedAt: string;
   entryFeeCents: number;
   weighInRefs: string;
+  startDate: string;
+  cutoffTime: string;
+  weekDateOverrides: WeekDateOverrides;
   participants: ParticipantRecord[];
   drawings: DrawingRecord[];
 };
 
 export async function exportBackup(stage: AppStage): Promise<BackupPayload> {
-  const [participants, drawings, entryFeeCents, weighInRefs] = await Promise.all([
+  const [participants, drawings, settings] = await Promise.all([
     listParticipants(stage),
     listDrawings(stage),
-    getEntryFeeCents(stage),
-    getWeighInRefs(stage),
+    getChallengeSettings(stage),
   ]);
   return {
     version: 1,
     exportedAt: new Date().toISOString(),
-    entryFeeCents,
-    weighInRefs,
+    entryFeeCents: settings.entryFeeCents,
+    weighInRefs: settings.weighInRefs,
+    startDate: settings.startDate,
+    cutoffTime: settings.cutoffTime,
+    weekDateOverrides: settings.weekDateOverrides,
     participants,
     drawings,
   };
@@ -261,10 +334,21 @@ export async function importBackup(stage: AppStage, payload: BackupPayload): Pro
     );
     await query("delete from participants where stage = $1", [stage]);
     await query(
-      `insert into settings (stage, entry_fee_cents, weigh_in_refs) values ($1, $2, $3)
+      `insert into settings (stage, entry_fee_cents, weigh_in_refs, start_date, cutoff_time, week_date_overrides)
+       values ($1, $2, $3, $4, $5, $6)
        on conflict (stage) do update set entry_fee_cents = excluded.entry_fee_cents,
-                                         weigh_in_refs = excluded.weigh_in_refs`,
-      [stage, payload.entryFeeCents, payload.weighInRefs],
+                                         weigh_in_refs = excluded.weigh_in_refs,
+                                         start_date = excluded.start_date,
+                                         cutoff_time = excluded.cutoff_time,
+                                         week_date_overrides = excluded.week_date_overrides`,
+      [
+        stage,
+        payload.entryFeeCents,
+        payload.weighInRefs,
+        payload.startDate,
+        payload.cutoffTime,
+        JSON.stringify(payload.weekDateOverrides),
+      ],
     );
     for (const person of payload.participants) {
       await query(

@@ -85,6 +85,7 @@ export function ShareView() {
                 {row.weeks.map((week) => (
                   <div key={week.week} className="rounded-xl bg-card px-2 py-2 text-center text-sm tabular-nums">
                     <p className="text-[11px] uppercase tracking-[0.12em] text-muted">W{week.week}</p>
+                    <p className="text-[10px] text-muted">{week.dateLabel}</p>
                     <p className="mt-1">{week.qualified ? <span className="badge-qualify">{week.display}</span> : week.display}</p>
                   </div>
                 ))}
@@ -98,8 +99,11 @@ export function ShareView() {
               <tr>
                 <th className="px-3 py-3">Rank</th>
                 <th className="px-3 py-3">Name</th>
-                {["W1", "W2", "W3", "W4", "W5", "W6"].map((label) => (
-                  <th key={label} className="px-3 py-3">{label}</th>
+                {dashboard.challenge.weeks.filter((week) => week.week > 0).map((week) => (
+                  <th key={week.week} className="px-3 py-3">
+                    <span className="block">{week.shortLabel}</span>
+                    <span className="mt-1 block font-normal normal-case tracking-normal">{week.displayDate}</span>
+                  </th>
                 ))}
                 <th className="px-3 py-3">Total %</th>
               </tr>

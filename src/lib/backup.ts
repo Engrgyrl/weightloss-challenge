@@ -1,5 +1,14 @@
-import { DEFAULT_WEIGH_IN_REFS } from "./challenge";
-import { cleanDrawingWeek, cleanName, cleanWeek, cleanWeight, cleanWeighInRefs } from "./validate";
+import { DEFAULT_CUTOFF_TIME, DEFAULT_START_DATE, DEFAULT_WEIGH_IN_REFS } from "./challenge";
+import {
+  cleanCutoffTime,
+  cleanDrawingWeek,
+  cleanIsoDate,
+  cleanName,
+  cleanWeek,
+  cleanWeekDateOverrides,
+  cleanWeight,
+  cleanWeighInRefs,
+} from "./validate";
 import type { BackupPayload } from "./store";
 import type { ParticipantRecord, WeekNumber, WeighInRecord } from "./challenge";
 import type { DrawingRecord } from "./store";
@@ -17,6 +26,12 @@ export function parseBackup(value: unknown): BackupPayload | string {
   const weighInRefs =
     payload.weighInRefs == null ? DEFAULT_WEIGH_IN_REFS : cleanWeighInRefs(payload.weighInRefs);
   if (!weighInRefs) return "Backup weigh-in refs are invalid.";
+  const startDate = payload.startDate == null ? DEFAULT_START_DATE : cleanIsoDate(payload.startDate);
+  if (!startDate) return "Backup start date is invalid.";
+  const cutoffTime = payload.cutoffTime == null ? DEFAULT_CUTOFF_TIME : cleanCutoffTime(payload.cutoffTime);
+  if (!cutoffTime) return "Backup cutoff time is invalid.";
+  const weekDateOverrides = cleanWeekDateOverrides(payload.weekDateOverrides);
+  if (!weekDateOverrides) return "Backup week dates are invalid.";
   if (payload.participants.length > 200) return "Backup has too many participants.";
   if (payload.drawings.length > 4) return "Backup drawings are invalid.";
 
@@ -76,6 +91,9 @@ export function parseBackup(value: unknown): BackupPayload | string {
     exportedAt: new Date().toISOString(),
     entryFeeCents: fee,
     weighInRefs,
+    startDate,
+    cutoffTime,
+    weekDateOverrides,
     participants,
     drawings,
   };

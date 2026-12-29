@@ -17,7 +17,9 @@ export type DashboardPayload = {
     endLabel: string;
     nextWeighInLabel: string;
     nextWeighInName: string;
+    cutoffLabel: string;
     complete: boolean;
+    weeks: Array<{ week: number; label: string; shortLabel: string; displayDate: string }>;
   };
   pot: {
     totalDisplay: string;
@@ -30,7 +32,7 @@ export type DashboardPayload = {
   leaderboard: Array<{
     rank: number;
     name: string;
-    weeks: Array<{ week: number; percent: number | null; display: string; qualified: boolean }>;
+    weeks: Array<{ week: number; percent: number | null; display: string; qualified: boolean; dateLabel: string }>;
     totalPercent: number | null;
     totalDisplay: string;
   }>;
@@ -69,6 +71,9 @@ export type AdminState = {
   entryFeeCents: number;
   entryFeeDollars: number;
   weighInRefs: string;
+  startDate: string;
+  cutoffTime: string;
+  weekDateOverrides: Partial<Record<string, string>>;
   participants: AdminParticipant[];
   drawings: Array<{
     week: 1 | 2 | 3 | 4;

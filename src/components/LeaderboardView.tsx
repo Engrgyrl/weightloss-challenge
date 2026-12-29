@@ -44,7 +44,9 @@ export function LeaderboardView() {
           ) : null}
         </div>
         {dashboard.leaderboard.length === 0 ? (
-          <p className="px-5 py-10 text-muted">No participants yet. Refs can add names before the Jan 5 starting weigh-in.</p>
+          <p className="px-5 py-10 text-muted">
+            No participants yet. Refs can add names before the {dashboard.challenge.weeks[0]?.displayDate} starting weigh-in.
+          </p>
         ) : (
           <>
           <div className="space-y-3 p-4 md:hidden">
@@ -64,6 +66,7 @@ export function LeaderboardView() {
                   {row.weeks.map((week) => (
                     <div key={week.week} className="rounded-xl bg-card px-2 py-2 text-center">
                       <p className="text-[11px] uppercase tracking-[0.12em] text-muted">W{week.week}</p>
+                      <p className="text-[10px] text-muted">{week.dateLabel}</p>
                       <p className="mt-1 text-sm tabular-nums">
                         {week.qualified ? <span className="badge-qualify">{week.display}</span> : week.display}
                       </p>
@@ -79,8 +82,11 @@ export function LeaderboardView() {
                 <tr>
                   <th className="px-4 py-3">Rank</th>
                   <th className="px-4 py-3">Name</th>
-                  {["Week 1", "Week 2", "Week 3", "Week 4", "Week 5", "Week 6"].map((label) => (
-                    <th key={label} className="px-4 py-3">{label}</th>
+                  {dashboard.challenge.weeks.filter((week) => week.week > 0).map((week) => (
+                    <th key={week.week} className="px-4 py-3">
+                      <span className="block">{week.label}</span>
+                      <span className="mt-1 block font-normal normal-case tracking-normal">{week.displayDate}</span>
+                    </th>
                   ))}
                   <th className="px-4 py-3">Total % Lost</th>
                 </tr>

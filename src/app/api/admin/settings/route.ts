@@ -1,6 +1,12 @@
 import { jsonError, privateJson, rejectCrossSite, requireAdmin } from "@/lib/auth";
-import { setEntryFeeCents, setWeighInRefs } from "@/lib/store";
-import { cleanFeeDollars, cleanWeighInRefs } from "@/lib/validate";
+import { setChallengeSchedule, setEntryFeeCents, setWeighInRefs } from "@/lib/store";
+import {
+  cleanCutoffTime,
+  cleanFeeDollars,
+  cleanIsoDate,
+  cleanWeekDateOverrides,
+  cleanWeighInRefs,
+} from "@/lib/validate";
 
 export async function PATCH(request: Request) {
   const blocked = rejectCrossSite(request);
@@ -10,9 +16,19 @@ export async function PATCH(request: Request) {
   const body = (await request.json().catch(() => null)) as {
     entryFeeDollars?: unknown;
     weighInRefs?: unknown;
+    startDate?: unknown;
+    cutoffTime?: unknown;
+    weekDateOverrides?: unknown;
   } | null;
-  if (!body || (body.entryFeeDollars === undefined && body.weighInRefs === undefined)) {
-    return jsonError(400, "Update the entry fee or the weigh-in refs.");
+  if (
+    !body ||
+    (body.entryFeeDollars === undefined &&
+      body.weighInRefs === undefined &&
+      body.startDate === undefined &&
+      body.cutoffTime === undefined &&
+      body.weekDateOverrides === undefined)
+  ) {
+    return jsonError(400, "Update a challenge setting.");
   }
 
   let entryFeeCents: number | undefined;
@@ -31,5 +47,25 @@ export async function PATCH(request: Request) {
     weighInRefs = refs;
   }
 
-  return privateJson({ ok: true, entryFeeCents, weighInRefs });
+  const schedulePatch: { startDate?: string; cutoffTime?: string; weekDateOverrides?: Record<string, string> } = {};
+  if (body.startDate !== undefined) {
+    const startDate = cleanIsoDate(body.startDate);
+    if (!startDate) return jsonError(400, "Enter a valid challenge start date.");
+    schedulePatch.startDate = startDate;
+  }
+  if (body.cutoffTime !== undefined) {
+    const cutoffTime = cleanCutoffTime(body.cutoffTime);
+    if (!cutoffTime) return jsonError(400, "Enter a cutoff time as HH:MM.");
+    schedulePatch.cutoffTime = cutoffTime;
+  }
+  if (body.weekDateOverrides !== undefined) {
+    const overrides = cleanWeekDateOverrides(body.weekDateOverrides);
+    if (!overrides) return jsonError(400, "Week date overrides must use valid dates.");
+    schedulePatch.weekDateOverrides = overrides;
+  }
+  if (Object.keys(schedulePatch).length > 0) {
+    await setChallengeSchedule(viewer.stage, schedulePatch);
+  }
+
+  return privateJson({ ok: true, entryFeeCents, weighInRefs, ...schedulePatch });
 }

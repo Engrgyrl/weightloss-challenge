@@ -179,7 +179,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <p className="text-xs font-semibold uppercase tracking-[0.22em] text-pine">Group challenge</p>
               <h1 className="display mt-2 text-4xl leading-none sm:text-5xl">6-Week Weightloss Challenge</h1>
               <p className="mt-3 max-w-2xl text-sm text-muted sm:text-base">
-                Tuesday weigh-ins from Jan 5 to Feb 16, 2027. Percentages stay visible. Raw weights stay with the refs.
+                {dashboard
+                  ? `Weigh-ins from ${dashboard.challenge.startLabel} to ${dashboard.challenge.endLabel}, due by ${dashboard.challenge.cutoffLabel}. Percentages stay visible. Raw weights stay with the refs.`
+                  : "Percentages stay visible. Raw weights stay with the refs."}
               </p>
             </div>
             <div className="flex flex-col gap-3 rounded-2xl bg-paper px-4 py-3 text-sm sm:flex-row sm:items-center">

@@ -26,6 +26,9 @@ export function AdminView() {
   const [name, setName] = useState("");
   const [fee, setFee] = useState("20");
   const [refs, setRefs] = useState("Tereasa or Leslie");
+  const [startDate, setStartDate] = useState("2027-01-05");
+  const [cutoffTime, setCutoffTime] = useState("12:00");
+  const [overrides, setOverrides] = useState<Record<string, string>>({});
   const [drawWeek, setDrawWeek] = useState<1 | 2 | 3 | 4>(1);
   const [eligible, setEligible] = useState<Array<{ id: string; name: string }>>([]);
   const [spinName, setSpinName] = useState("Ready");
@@ -39,6 +42,13 @@ export function AdminView() {
       setState(data);
       setFee(String(data.entryFeeDollars));
       setRefs(data.weighInRefs);
+      setStartDate(data.startDate);
+      setCutoffTime(data.cutoffTime);
+      setOverrides(
+        Object.fromEntries(
+          Object.entries(data.weekDateOverrides ?? {}).map(([week, date]) => [week, date ?? ""]),
+        ),
+      );
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load the ref panel.");
@@ -95,7 +105,7 @@ export function AdminView() {
           participantId: person.id,
           week,
           weight: value === "" ? null : Number(value),
-          onTime: person.weeks[week]?.weight == null ? true : person.weeks[week].onTime,
+          ...(person.weeks[week]?.weight == null ? {} : { onTime: person.weeks[week].onTime }),
         }),
       });
       setDrafts((current) => {
@@ -141,9 +151,9 @@ export function AdminView() {
 
       {state.participants.length === 0 ? (
         <section className="card px-6 py-6">
-          <h2 className="display text-3xl">Add participants for Jan 5</h2>
+          <h2 className="display text-3xl">Add participants for {state.dashboard.challenge.startLabel}</h2>
           <p className="mt-2 text-muted">
-            The board starts empty. Add everyone who is joining, mark the {state.dashboard.pot.entryFeeDisplay} fee when it is paid, then enter starting weights on Tuesday.
+            The board starts empty. Add everyone who is joining, mark the {state.dashboard.pot.entryFeeDisplay} fee when it is paid, then enter starting weights by {state.dashboard.challenge.cutoffLabel}.
           </p>
         </section>
       ) : null}
@@ -197,6 +207,7 @@ export function AdminView() {
                 {person.weeks.map((week) => (
                   <label key={week.week} className="rounded-xl bg-card px-2 py-2 text-center text-xs">
                     <span className="block text-muted">{WEEK_LABELS[week.week]} on time</span>
+                    <span className="block text-[10px] text-muted">{state.dashboard.challenge.weeks[week.week]?.displayDate}</span>
                     <input
                       className="mt-1"
                       type="checkbox"
@@ -236,8 +247,11 @@ export function AdminView() {
               <tr>
                 <th className="py-2">Name</th>
                 <th className="py-2">Fee paid</th>
-                {WEEK_LABELS.map((label) => (
-                  <th key={label} className="py-2">{label} on time</th>
+                {WEEK_LABELS.map((label, index) => (
+                  <th key={label} className="py-2">
+                    <span className="block">{label} on time</span>
+                    <span className="block font-normal normal-case tracking-normal">{state.dashboard.challenge.weeks[index]?.displayDate}</span>
+                  </th>
                 ))}
                 <th className="py-2"></th>
               </tr>
@@ -345,7 +359,7 @@ export function AdminView() {
                     const key = `${person.id}-${week.week}`;
                     return (
                       <label key={week.week} className="text-sm">
-                        <span className="text-muted">{WEEK_LABELS[week.week]}</span>
+                        <span className="text-muted">{WEEK_LABELS[week.week]} · {state.dashboard.challenge.weeks[week.week]?.displayDate}</span>
                         <input
                           inputMode="decimal"
                           value={drafts[key] ?? (week.weight == null ? "" : String(week.weight))}
@@ -371,8 +385,11 @@ export function AdminView() {
             <thead className="text-xs uppercase tracking-[0.14em] text-muted">
               <tr>
                 <th className="py-2">Name</th>
-                {WEEK_LABELS.map((label) => (
-                  <th key={label} className="py-2">{label}</th>
+                {WEEK_LABELS.map((label, index) => (
+                  <th key={label} className="py-2">
+                    <span className="block">{label}</span>
+                    <span className="block font-normal normal-case tracking-normal">{state.dashboard.challenge.weeks[index]?.displayDate}</span>
+                  </th>
                 ))}
                 <th className="py-2">Total %</th>
               </tr>
@@ -536,8 +553,64 @@ export function AdminView() {
             </div>
             <button className="rounded-full bg-ink px-5 py-3 font-semibold text-white sm:self-end">Save weigh-in refs</button>
           </form>
+          <form
+            className="mt-4 space-y-3"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              try {
+                await api("/api/admin/settings", {
+                  method: "PATCH",
+                  body: JSON.stringify({
+                    startDate,
+                    cutoffTime,
+                    weekDateOverrides: Object.fromEntries(
+                      Object.entries(overrides).filter(([, date]) => date),
+                    ),
+                  }),
+                });
+                await refreshAll();
+              } catch (err) {
+                setError(err instanceof Error ? err.message : "Could not update the challenge schedule.");
+              }
+            }}
+          >
+            <label className="block text-sm font-semibold" htmlFor="challenge-start-date">Challenge start date</label>
+            <input
+              id="challenge-start-date"
+              type="date"
+              value={startDate}
+              onChange={(event) => setStartDate(event.target.value)}
+              className="w-full rounded-2xl border border-line px-4 py-3"
+            />
+            <label className="block text-sm font-semibold" htmlFor="cutoff-time">Weigh-in cutoff time (MT)</label>
+            <input
+              id="cutoff-time"
+              type="time"
+              value={cutoffTime}
+              onChange={(event) => setCutoffTime(event.target.value)}
+              className="w-full rounded-2xl border border-line px-4 py-3"
+            />
+            <p className="text-sm text-muted">Weeks follow the start date in 7-day steps. Leave a week blank to use that date, or set one date for a holiday.</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {state.dashboard.challenge.weeks.map((week) => (
+                <label key={week.week} className="text-sm">
+                  <span className="mb-1 block font-semibold">{week.label} override</span>
+                  <input
+                    type="date"
+                    value={overrides[String(week.week)] ?? ""}
+                    onChange={(event) =>
+                      setOverrides((current) => ({ ...current, [String(week.week)]: event.target.value }))
+                    }
+                    className="w-full rounded-2xl border border-line px-4 py-3"
+                  />
+                  <span className="mt-1 block text-xs text-muted">Scheduled {week.displayDate}</span>
+                </label>
+              ))}
+            </div>
+            <button className="rounded-full bg-pine px-5 py-3 font-semibold text-white">Save schedule</button>
+          </form>
           <p className="mt-4 text-sm text-muted">
-            Weigh-in refs appear in the rules. The ref panel is unlocked with the admin password. Group viewers never receive raw weights.
+            Weigh-in refs and the schedule appear in the rules. The ref panel is unlocked with the admin password. Group viewers never receive raw weights.
           </p>
         </article>
         <article className="card px-6 py-6">

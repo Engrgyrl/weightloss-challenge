@@ -14,7 +14,7 @@ const fraunces = Fraunces({
 
 export const metadata: Metadata = {
   title: "6-Week Weightloss Challenge",
-  description: "Password-protected leaderboard, weekly drawings, and private ref tools for the Jan 5–Feb 16, 2027 challenge.",
+  description: "Password-protected leaderboard, weekly drawings, and private ref tools for the weightloss challenge.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
