@@ -1,8 +1,10 @@
-import { jsonError, privateJson, requireAdmin } from "@/lib/auth";
+import { jsonError, privateJson, rejectCrossSite, requireAdmin } from "@/lib/auth";
 import { setEntryFeeCents } from "@/lib/store";
 import { cleanFeeDollars } from "@/lib/validate";
 
 export async function PATCH(request: Request) {
+  const blocked = rejectCrossSite(request);
+  if (blocked) return blocked;
   const viewer = await requireAdmin(request);
   if (viewer instanceof Response) return viewer;
   const body = (await request.json().catch(() => null)) as { entryFeeDollars?: unknown } | null;

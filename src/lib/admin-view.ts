@@ -61,7 +61,6 @@ export function eligibleForWeek(participants: ParticipantRecord[], week: 1 | 2 |
 export function adminBackupCsv(input: {
   participants: ParticipantRecord[];
   drawings: DrawingRecord[];
-  coRefs: string[];
   entryFeeCents: number;
 }): string {
   const header = [
@@ -98,9 +97,6 @@ export function adminBackupCsv(input: {
     ["Drawings"],
     ["Week", "Winner"],
     ...input.drawings.map((drawing) => [String(drawing.week), drawing.winnerName]),
-    [],
-    ["Co-refs"],
-    ...input.coRefs.map((email) => [email]),
     [],
     ["Entry fee cents", String(input.entryFeeCents)],
   ];

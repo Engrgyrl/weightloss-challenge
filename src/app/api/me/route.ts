@@ -6,6 +6,5 @@ export async function GET(request: Request) {
   return privateJson({
     name: viewer.name,
     isAdmin: viewer.isAdmin,
-    simulated: viewer.simulated,
   });
 }

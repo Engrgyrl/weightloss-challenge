@@ -1,7 +1,12 @@
 export type ViewerInfo = {
   name: string;
   isAdmin: boolean;
-  simulated: boolean;
+};
+
+export type SessionInfo = {
+  ready: boolean;
+  unlocked: boolean;
+  isAdmin: boolean;
 };
 
 export type DashboardPayload = {
@@ -63,7 +68,6 @@ export type AdminParticipant = {
 export type AdminState = {
   entryFeeCents: number;
   entryFeeDollars: number;
-  coRefs: string[];
   participants: AdminParticipant[];
   drawings: Array<{
     week: 1 | 2 | 3 | 4;
@@ -82,6 +86,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
       ...(init?.headers ?? {}),
     },
     cache: "no-store",
+    credentials: "same-origin",
   });
   const data = (await response.json().catch(() => ({}))) as T & { error?: string };
   if (!response.ok) {

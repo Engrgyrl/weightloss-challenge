@@ -25,7 +25,6 @@ export function AdminView() {
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [fee, setFee] = useState("20");
-  const [coRef, setCoRef] = useState("");
   const [drawWeek, setDrawWeek] = useState<1 | 2 | 3 | 4>(1);
   const [eligible, setEligible] = useState<Array<{ id: string; name: string }>>([]);
   const [spinName, setSpinName] = useState("Ready");
@@ -508,57 +507,53 @@ export function AdminView() {
             />
             <button className="rounded-full bg-pine px-5 py-3 font-semibold text-white">Save entry fee</button>
           </form>
-          <form
-            className="mt-6 flex flex-col gap-3 sm:flex-row"
-            onSubmit={async (event) => {
-              event.preventDefault();
-              try {
-                await api("/api/admin/co-refs", { method: "POST", body: JSON.stringify({ email: coRef }) });
-                setCoRef("");
-                await loadAdmin();
-              } catch (err) {
-                setError(err instanceof Error ? err.message : "Could not add co-ref.");
-              }
-            }}
-          >
-            <input
-              value={coRef}
-              onChange={(event) => setCoRef(event.target.value)}
-              placeholder="Co-ref email, e.g. Misty"
-              className="flex-1 rounded-2xl border border-line px-4 py-3"
-            />
-            <button className="rounded-full bg-ink px-5 py-3 font-semibold text-white">Add co-ref</button>
-          </form>
-          <ul className="mt-4 space-y-2">
-            {state.coRefs.length === 0 ? <li className="text-sm text-muted">No co-refs yet.</li> : null}
-            {state.coRefs.map((email) => (
-              <li key={email} className="flex items-center justify-between rounded-2xl bg-paper px-4 py-3">
-                <span>{email}</span>
-                <button
-                  className="text-sm font-semibold text-clay"
-                  onClick={async () => {
-                    await api("/api/admin/co-refs", { method: "DELETE", body: JSON.stringify({ email }) });
-                    await loadAdmin();
-                  }}
-                >
-                  Remove
-                </button>
-              </li>
-            ))}
-          </ul>
+          <p className="mt-4 text-sm text-muted">
+            The ref panel is unlocked with the admin password. Group viewers never receive raw weights.
+          </p>
         </article>
         <article className="card px-6 py-6">
-          <h2 className="display text-3xl">CSV exports</h2>
+          <h2 className="display text-3xl">Backup and exports</h2>
           <p className="mt-2 text-sm text-muted">
-            The leaderboard file has names and percentages only. The backup file is admin-only and includes private weights.
+            The share CSV has names and percentages only. JSON and CSV backups are admin-only and include private weights.
           </p>
           <div className="mt-5 flex flex-col gap-3">
             <a href="/api/export/leaderboard" className="rounded-full bg-pine px-5 py-3 text-center font-semibold text-white">
               Download leaderboard % CSV
             </a>
-            <a href="/api/admin/export" className="rounded-full bg-ink px-5 py-3 text-center font-semibold text-white">
+            <a href="/api/admin/backup" className="rounded-full bg-ink px-5 py-3 text-center font-semibold text-white">
+              Export full backup JSON
+            </a>
+            <a href="/api/admin/export" className="rounded-full bg-paper px-5 py-3 text-center font-semibold">
               Download admin backup CSV
             </a>
+            <label className="rounded-full bg-paper px-5 py-3 text-center font-semibold">
+              Import backup JSON
+              <input
+                type="file"
+                accept="application/json,.json"
+                className="sr-only"
+                onChange={async (event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (!file) return;
+                  if (!window.confirm("Importing a backup replaces the current challenge data. Continue?")) return;
+                  try {
+                    const text = await file.text();
+                    const response = await fetch("/api/admin/backup", {
+                      method: "POST",
+                      credentials: "same-origin",
+                      headers: { "content-type": "application/json" },
+                      body: text,
+                    });
+                    const data = (await response.json().catch(() => ({}))) as { error?: string };
+                    if (!response.ok) throw new Error(data.error || "Could not import the backup.");
+                    await refreshAll();
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : "Could not import the backup.");
+                  }
+                }}
+              />
+            </label>
           </div>
         </article>
       </section>

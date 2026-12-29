@@ -1,4 +1,4 @@
-import { sql } from "./db";
+import { sql, withTransaction, type QueryFn } from "./db";
 import {
   parseWeight,
   type ParticipantRecord,
@@ -53,26 +53,6 @@ export async function setEntryFeeCents(stage: AppStage, cents: number): Promise<
      on conflict (stage) do update set entry_fee_cents = excluded.entry_fee_cents`,
     [stage, cents],
   );
-}
-
-export async function listCoRefEmails(stage: AppStage): Promise<string[]> {
-  const rows = await sql<{ email: string }>(
-    "select email from co_refs where stage = $1 order by email",
-    [stage],
-  );
-  return rows.map((row) => row.email);
-}
-
-export async function addCoRef(stage: AppStage, email: string, addedBy: string): Promise<void> {
-  await sql(
-    `insert into co_refs (stage, email, added_by) values ($1, $2, $3)
-     on conflict (stage, email) do nothing`,
-    [stage, email, addedBy],
-  );
-}
-
-export async function removeCoRef(stage: AppStage, email: string): Promise<void> {
-  await sql("delete from co_refs where stage = $1 and email = $2", [stage, email]);
 }
 
 export async function listParticipants(stage: AppStage): Promise<ParticipantRecord[]> {
@@ -224,4 +204,63 @@ export async function recordDrawing(
 
 export async function clearDrawing(stage: AppStage, week: 1 | 2 | 3 | 4): Promise<void> {
   await sql("delete from drawings where stage = $1 and week = $2", [stage, week]);
+}
+
+export type BackupPayload = {
+  version: 1;
+  exportedAt: string;
+  entryFeeCents: number;
+  participants: ParticipantRecord[];
+  drawings: DrawingRecord[];
+};
+
+export async function exportBackup(stage: AppStage): Promise<BackupPayload> {
+  const [participants, drawings, entryFeeCents] = await Promise.all([
+    listParticipants(stage),
+    listDrawings(stage),
+    getEntryFeeCents(stage),
+  ]);
+  return {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    entryFeeCents,
+    participants,
+    drawings,
+  };
+}
+
+export async function importBackup(stage: AppStage, payload: BackupPayload): Promise<void> {
+  await withTransaction(async (query: QueryFn) => {
+    await query("delete from drawings where stage = $1", [stage]);
+    await query(
+      `delete from weigh_ins
+       where participant_id in (select id from participants where stage = $1)`,
+      [stage],
+    );
+    await query("delete from participants where stage = $1", [stage]);
+    await query(
+      `insert into settings (stage, entry_fee_cents) values ($1, $2)
+       on conflict (stage) do update set entry_fee_cents = excluded.entry_fee_cents`,
+      [stage, payload.entryFeeCents],
+    );
+    for (const person of payload.participants) {
+      await query(
+        `insert into participants (id, stage, name, fee_paid) values ($1, $2, $3, $4)`,
+        [person.id, stage, person.name, person.feePaid],
+      );
+      for (const weighIn of person.weighIns) {
+        await query(
+          `insert into weigh_ins (participant_id, week, weight, on_time) values ($1, $2, $3, $4)`,
+          [person.id, weighIn.week, weighIn.weight, weighIn.onTime],
+        );
+      }
+    }
+    for (const drawing of payload.drawings) {
+      await query(
+        `insert into drawings (stage, week, winner_participant_id, winner_name, drawn_at)
+         values ($1, $2, $3, $4, $5)`,
+        [stage, drawing.week, drawing.winnerParticipantId, drawing.winnerName, drawing.drawnAt],
+      );
+    }
+  });
 }

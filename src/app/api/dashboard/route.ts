@@ -16,7 +16,7 @@ export async function GET(request: Request) {
     return privateJson({ error: "Dashboard unavailable." }, 500);
   }
   return privateJson({
-    viewer: { name: viewer.name, isAdmin: viewer.isAdmin, simulated: viewer.simulated },
+    viewer: { name: viewer.name, isAdmin: viewer.isAdmin },
     ...dashboard,
   });
 }

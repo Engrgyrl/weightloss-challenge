@@ -1,8 +1,10 @@
-import { jsonError, privateJson, requireAdmin } from "@/lib/auth";
+import { jsonError, privateJson, rejectCrossSite, requireAdmin } from "@/lib/auth";
 import { deleteParticipant, listParticipants, updateParticipant } from "@/lib/store";
 import { cleanName } from "@/lib/validate";
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
+  const blocked = rejectCrossSite(request);
+  if (blocked) return blocked;
   const viewer = await requireAdmin(request);
   if (viewer instanceof Response) return viewer;
   const { id } = await context.params;
@@ -27,6 +29,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 }
 
 export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
+  const blocked = rejectCrossSite(request);
+  if (blocked) return blocked;
   const viewer = await requireAdmin(request);
   if (viewer instanceof Response) return viewer;
   const { id } = await context.params;

@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { jsonError, privateJson, requireAdmin } from "@/lib/auth";
+import { jsonError, privateJson, rejectCrossSite, requireAdmin } from "@/lib/auth";
 import { eligibleForWeek } from "@/lib/admin-view";
 import { clearDrawing, listParticipants, recordDrawing } from "@/lib/store";
 import { cleanDrawingWeek } from "@/lib/validate";
@@ -14,6 +14,8 @@ export async function GET(request: Request, context: { params: Promise<{ week: s
 }
 
 export async function POST(request: Request, context: { params: Promise<{ week: string }> }) {
+  const blocked = rejectCrossSite(request);
+  if (blocked) return blocked;
   const viewer = await requireAdmin(request);
   if (viewer instanceof Response) return viewer;
   const week = cleanDrawingWeek((await context.params).week);
@@ -41,6 +43,8 @@ export async function POST(request: Request, context: { params: Promise<{ week: 
 }
 
 export async function DELETE(request: Request, context: { params: Promise<{ week: string }> }) {
+  const blocked = rejectCrossSite(request);
+  if (blocked) return blocked;
   const viewer = await requireAdmin(request);
   if (viewer instanceof Response) return viewer;
   const week = cleanDrawingWeek((await context.params).week);
