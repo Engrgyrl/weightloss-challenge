@@ -1,16 +1,17 @@
-import { requireViewer } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { buildPublicDashboard, findForbiddenPublicKeys, leaderboardCsv } from "@/lib/public";
-import { getEntryFeeCents, listDrawings, listParticipants } from "@/lib/store";
+import { getEntryFeeCents, getWeighInRefs, listDrawings, listParticipants } from "@/lib/store";
 
 export async function GET(request: Request) {
-  const viewer = await requireViewer(request);
+  const viewer = await requireAdmin(request);
   if (viewer instanceof Response) return viewer;
-  const [participants, drawings, entryFeeCents] = await Promise.all([
+  const [participants, drawings, entryFeeCents, weighInRefs] = await Promise.all([
     listParticipants(viewer.stage),
     listDrawings(viewer.stage),
     getEntryFeeCents(viewer.stage),
+    getWeighInRefs(viewer.stage),
   ]);
-  const dashboard = buildPublicDashboard({ participants, drawings, entryFeeCents });
+  const dashboard = buildPublicDashboard({ participants, drawings, entryFeeCents, weighInRefs });
   if (findForbiddenPublicKeys(dashboard).length > 0) {
     return new Response("Export unavailable.", { status: 500 });
   }

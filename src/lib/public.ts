@@ -1,7 +1,7 @@
 import {
   DRAWING_WEEKS,
-  RULES,
   WEEKS,
+  challengeRules,
   formatMoney,
   formatPercent,
   nextWeighIn,
@@ -82,6 +82,7 @@ export function buildPublicDashboard(input: {
   participants: ParticipantRecord[];
   drawings: DrawingRecord[];
   entryFeeCents: number;
+  weighInRefs?: string;
   now?: Date;
 }): PublicDashboard {
   const paidCount = input.participants.filter((person) => person.feePaid).length;
@@ -163,7 +164,7 @@ export function buildPublicDashboard(input: {
       winnerNames,
       ready: winnerNames.length > 0,
     },
-    rules: RULES,
+    rules: challengeRules(input.weighInRefs),
   };
 }
 

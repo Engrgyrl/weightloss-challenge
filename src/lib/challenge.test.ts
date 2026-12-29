@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  challengeRules,
   cutoffPassed,
   formatPercent,
   nextWeighIn,
@@ -102,6 +103,18 @@ test("public dashboard never includes raw weights", () => {
   assert.equal(dashboard.leaderboard[0]?.weeks[0]?.display, "2.00%");
   assert.match(leaderboardCsv(dashboard), /Alex/);
   assert.equal(leaderboardCsv(dashboard).includes("200"), false);
+});
+
+test("rules name the configured weigh-in refs", () => {
+  assert.equal(
+    challengeRules()[2],
+    "Weigh in each Tuesday by 12:00 PM noon MT with Tereasa or Leslie",
+  );
+  assert.equal(
+    challengeRules("Tereasa or Jordan")[2],
+    "Weigh in each Tuesday by 12:00 PM noon MT with Tereasa or Jordan",
+  );
+  assert.equal(challengeRules().join("\n").includes("Misty"), false);
 });
 
 test("next weigh-in uses Mountain Time noon cutoffs", () => {

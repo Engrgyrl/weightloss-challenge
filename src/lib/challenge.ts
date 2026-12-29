@@ -270,10 +270,14 @@ export function rankParticipants<T extends { name: string; totalPercent: number 
   });
 }
 
-export const RULES = [
+export const DEFAULT_WEIGH_IN_REFS = "Tereasa or Leslie";
+
+export function challengeRules(weighInRefs: string = DEFAULT_WEIGH_IN_REFS): string[] {
+  const refs = weighInRefs.trim() || DEFAULT_WEIGH_IN_REFS;
+  return [
   "The challenge runs from Tuesday, Jan 5, 2027 through Tuesday, Feb 16, 2027.",
   "The entry fee is due before the first weigh-in. The default fee is $20 and can be updated by a ref.",
-  "Weigh-ins are due by 12:00 PM noon Mountain Time each Tuesday with Misty or Tereasa.",
+  `Weigh in each Tuesday by 12:00 PM noon MT with ${refs}`,
   "Use the same scale each week.",
   "Starting weight is recorded on Tue, Jan 5, 2027.",
   "Weeks 1–4 each hold a weekly drawing worth 10% of the total pot.",
@@ -283,4 +287,5 @@ export const RULES = [
   "Weekly % lost for Week n is (previous week weight − Week n weight) ÷ starting weight × 100.",
   "Total % lost is (starting weight − latest entered weight) ÷ starting weight × 100.",
   "Raw weights stay private to the refs. The team leaderboard shows names and percentages only.",
-];
+  ];
+}

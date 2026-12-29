@@ -1,5 +1,6 @@
 import { sql, withTransaction, type QueryFn } from "./db";
 import {
+  DEFAULT_WEIGH_IN_REFS,
   parseWeight,
   type ParticipantRecord,
   type WeekNumber,
@@ -30,6 +31,7 @@ type DrawingRow = {
 
 type SettingsRow = {
   entry_fee_cents: number;
+  weigh_in_refs: string;
 };
 
 export type DrawingRecord = {
@@ -52,6 +54,23 @@ export async function setEntryFeeCents(stage: AppStage, cents: number): Promise<
     `insert into settings (stage, entry_fee_cents) values ($1, $2)
      on conflict (stage) do update set entry_fee_cents = excluded.entry_fee_cents`,
     [stage, cents],
+  );
+}
+
+export async function getWeighInRefs(stage: AppStage): Promise<string> {
+  const rows = await sql<SettingsRow>(
+    "select weigh_in_refs from settings where stage = $1",
+    [stage],
+  );
+  const refs = rows[0]?.weigh_in_refs?.trim() ?? "";
+  return refs || DEFAULT_WEIGH_IN_REFS;
+}
+
+export async function setWeighInRefs(stage: AppStage, refs: string): Promise<void> {
+  await sql(
+    `insert into settings (stage, entry_fee_cents, weigh_in_refs) values ($1, 2000, $2)
+     on conflict (stage) do update set weigh_in_refs = excluded.weigh_in_refs`,
+    [stage, refs],
   );
 }
 
@@ -210,20 +229,23 @@ export type BackupPayload = {
   version: 1;
   exportedAt: string;
   entryFeeCents: number;
+  weighInRefs: string;
   participants: ParticipantRecord[];
   drawings: DrawingRecord[];
 };
 
 export async function exportBackup(stage: AppStage): Promise<BackupPayload> {
-  const [participants, drawings, entryFeeCents] = await Promise.all([
+  const [participants, drawings, entryFeeCents, weighInRefs] = await Promise.all([
     listParticipants(stage),
     listDrawings(stage),
     getEntryFeeCents(stage),
+    getWeighInRefs(stage),
   ]);
   return {
     version: 1,
     exportedAt: new Date().toISOString(),
     entryFeeCents,
+    weighInRefs,
     participants,
     drawings,
   };
@@ -239,9 +261,10 @@ export async function importBackup(stage: AppStage, payload: BackupPayload): Pro
     );
     await query("delete from participants where stage = $1", [stage]);
     await query(
-      `insert into settings (stage, entry_fee_cents) values ($1, $2)
-       on conflict (stage) do update set entry_fee_cents = excluded.entry_fee_cents`,
-      [stage, payload.entryFeeCents],
+      `insert into settings (stage, entry_fee_cents, weigh_in_refs) values ($1, $2, $3)
+       on conflict (stage) do update set entry_fee_cents = excluded.entry_fee_cents,
+                                         weigh_in_refs = excluded.weigh_in_refs`,
+      [stage, payload.entryFeeCents, payload.weighInRefs],
     );
     for (const person of payload.participants) {
       await query(

@@ -3,7 +3,7 @@
 import { useShell } from "./AppShell";
 
 export function LeaderboardView() {
-  const { dashboard } = useShell();
+  const { dashboard, viewer } = useShell();
   if (!dashboard) {
     return <div className="card px-6 py-10 text-muted">Loading the leaderboard…</div>;
   }
@@ -34,12 +34,14 @@ export function LeaderboardView() {
             <h2 className="display text-3xl">Leaderboard</h2>
             <p className="text-sm text-muted">Ranked by total % lost. A green badge marks a week over 1% lost. Drawing eligibility also requires a paid fee and an on-time weigh-in.</p>
           </div>
-          <a
-            href="/api/export/leaderboard"
-            className="text-sm font-semibold text-pine underline-offset-4 hover:underline"
-          >
-            Download % CSV
-          </a>
+          {viewer?.isAdmin ? (
+            <a
+              href="/api/export/leaderboard"
+              className="text-sm font-semibold text-pine underline-offset-4 hover:underline"
+            >
+              Download % CSV
+            </a>
+          ) : null}
         </div>
         {dashboard.leaderboard.length === 0 ? (
           <p className="px-5 py-10 text-muted">No participants yet. Refs can add names before the Jan 5 starting weigh-in.</p>

@@ -32,6 +32,14 @@ export function cleanDrawingWeek(value: unknown): 1 | 2 | 3 | 4 | null {
   return null;
 }
 
+export function cleanWeighInRefs(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const refs = value.trim().replace(/\s+/g, " ");
+  if (refs.length < 1 || refs.length > 120) return null;
+  if (/[\u0000-\u001f]/.test(refs)) return null;
+  return refs;
+}
+
 export function cleanFeeDollars(value: unknown): number | null {
   const n = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(n) || n < 1 || n > 500) return null;

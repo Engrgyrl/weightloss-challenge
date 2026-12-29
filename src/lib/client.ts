@@ -68,6 +68,7 @@ export type AdminParticipant = {
 export type AdminState = {
   entryFeeCents: number;
   entryFeeDollars: number;
+  weighInRefs: string;
   participants: AdminParticipant[];
   drawings: Array<{
     week: 1 | 2 | 3 | 4;

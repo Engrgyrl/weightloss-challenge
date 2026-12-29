@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useShell } from "./AppShell";
 
 export function ShareView() {
-  const { dashboard } = useShell();
+  const { dashboard, viewer } = useShell();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,21 +33,23 @@ export function ShareView() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <button
-          disabled={busy}
-          onClick={() => void exportPng()}
-          className="rounded-full bg-pine px-5 py-3 font-semibold text-white disabled:opacity-50"
-        >
-          {busy ? "Saving PNG…" : "Export share PNG"}
-        </button>
-        <a
-          href="/api/export/leaderboard"
-          className="rounded-full bg-ink px-5 py-3 text-center font-semibold text-white"
-        >
-          Export share CSV
-        </a>
-      </div>
+      {viewer?.isAdmin ? (
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <button
+            disabled={busy}
+            onClick={() => void exportPng()}
+            className="rounded-full bg-pine px-5 py-3 font-semibold text-white disabled:opacity-50"
+          >
+            {busy ? "Saving PNG…" : "Export share PNG"}
+          </button>
+          <a
+            href="/api/export/leaderboard"
+            className="rounded-full bg-ink px-5 py-3 text-center font-semibold text-white"
+          >
+            Export share CSV
+          </a>
+        </div>
+      ) : null}
       {error ? <p className="text-sm text-clay">{error}</p> : null}
       <section id="share-board" className="card px-4 py-5 sm:px-6">
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-pine">Group share view</p>

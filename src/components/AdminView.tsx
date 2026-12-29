@@ -25,6 +25,7 @@ export function AdminView() {
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [fee, setFee] = useState("20");
+  const [refs, setRefs] = useState("Tereasa or Leslie");
   const [drawWeek, setDrawWeek] = useState<1 | 2 | 3 | 4>(1);
   const [eligible, setEligible] = useState<Array<{ id: string; name: string }>>([]);
   const [spinName, setSpinName] = useState("Ready");
@@ -37,6 +38,7 @@ export function AdminView() {
       const data = await api<AdminState>("/api/admin/state");
       setState(data);
       setFee(String(data.entryFeeDollars));
+      setRefs(data.weighInRefs);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load the ref panel.");
@@ -507,14 +509,41 @@ export function AdminView() {
             />
             <button className="rounded-full bg-pine px-5 py-3 font-semibold text-white">Save entry fee</button>
           </form>
+          <form
+            className="mt-4 flex flex-col gap-3 sm:flex-row"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              try {
+                await api("/api/admin/settings", {
+                  method: "PATCH",
+                  body: JSON.stringify({ weighInRefs: refs }),
+                });
+                await refreshAll();
+              } catch (err) {
+                setError(err instanceof Error ? err.message : "Could not update the weigh-in refs.");
+              }
+            }}
+          >
+            <div className="flex-1">
+              <label className="mb-2 block text-sm font-semibold" htmlFor="weigh-in-refs">Weigh-in refs</label>
+              <input
+                id="weigh-in-refs"
+                value={refs}
+                onChange={(event) => setRefs(event.target.value)}
+                placeholder="Tereasa or Leslie"
+                className="w-full rounded-2xl border border-line px-4 py-3"
+              />
+            </div>
+            <button className="rounded-full bg-ink px-5 py-3 font-semibold text-white sm:self-end">Save weigh-in refs</button>
+          </form>
           <p className="mt-4 text-sm text-muted">
-            The ref panel is unlocked with the admin password. Group viewers never receive raw weights.
+            Weigh-in refs appear in the rules. The ref panel is unlocked with the admin password. Group viewers never receive raw weights.
           </p>
         </article>
         <article className="card px-6 py-6">
           <h2 className="display text-3xl">Backup and exports</h2>
           <p className="mt-2 text-sm text-muted">
-            The share CSV has names and percentages only. JSON and CSV backups are admin-only and include private weights.
+            Every export is admin-only. The share CSV has names and percentages only. JSON and CSV backups include private weights.
           </p>
           <div className="mt-5 flex flex-col gap-3">
             <a href="/api/export/leaderboard" className="rounded-full bg-pine px-5 py-3 text-center font-semibold text-white">

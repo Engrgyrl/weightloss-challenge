@@ -1,4 +1,5 @@
-import { cleanDrawingWeek, cleanName, cleanWeek, cleanWeight } from "./validate";
+import { DEFAULT_WEIGH_IN_REFS } from "./challenge";
+import { cleanDrawingWeek, cleanName, cleanWeek, cleanWeight, cleanWeighInRefs } from "./validate";
 import type { BackupPayload } from "./store";
 import type { ParticipantRecord, WeekNumber, WeighInRecord } from "./challenge";
 import type { DrawingRecord } from "./store";
@@ -13,6 +14,9 @@ export function parseBackup(value: unknown): BackupPayload | string {
   }
   const fee = Number(payload.entryFeeCents);
   if (!Number.isInteger(fee) || fee < 100 || fee > 50000) return "Backup entry fee is invalid.";
+  const weighInRefs =
+    payload.weighInRefs == null ? DEFAULT_WEIGH_IN_REFS : cleanWeighInRefs(payload.weighInRefs);
+  if (!weighInRefs) return "Backup weigh-in refs are invalid.";
   if (payload.participants.length > 200) return "Backup has too many participants.";
   if (payload.drawings.length > 4) return "Backup drawings are invalid.";
 
@@ -71,6 +75,7 @@ export function parseBackup(value: unknown): BackupPayload | string {
     version: 1,
     exportedAt: new Date().toISOString(),
     entryFeeCents: fee,
+    weighInRefs,
     participants,
     drawings,
   };
