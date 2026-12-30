@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type AdminParticipant, type AdminState } from "@/lib/client";
 import { useShell } from "./AppShell";
+import { LeaderboardSnapshot } from "./LeaderboardSnapshot";
 
 const WEEK_LABELS = ["Start", "W1", "W2", "W3", "W4", "W5", "W6"];
 
@@ -20,7 +21,8 @@ function livePercents(person: AdminParticipant) {
 }
 
 export function AdminView() {
-  const { viewer, reload } = useShell();
+  const { viewer, dashboard, reload } = useShell();
+  const [exporting, setExporting] = useState(false);
   const [state, setState] = useState<AdminState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -613,12 +615,37 @@ export function AdminView() {
             Weigh-in refs and the schedule appear in the rules. The ref panel is unlocked with the admin password. Group viewers never receive raw weights.
           </p>
         </article>
-        <article className="card px-6 py-6">
+        <article id="ref-export-area" className="card px-6 py-6">
           <h2 className="display text-3xl">Backup and exports</h2>
           <p className="mt-2 text-sm text-muted">
-            Every export is admin-only. The share CSV has names and percentages only. JSON and CSV backups include private weights.
+            Every export is admin-only. The leaderboard PNG and CSV have names and percentages only. JSON and CSV backups include private weights.
           </p>
           <div className="mt-5 flex flex-col gap-3">
+            <button
+              type="button"
+              disabled={exporting || !dashboard}
+              className="rounded-full bg-pine px-5 py-3 text-center font-semibold text-white disabled:opacity-50"
+              onClick={async () => {
+                setExporting(true);
+                setError(null);
+                try {
+                  const node = document.getElementById("leaderboard-snapshot");
+                  if (!node) throw new Error("The leaderboard snapshot is not ready.");
+                  const html2canvas = (await import("html2canvas")).default;
+                  const canvas = await html2canvas(node, { backgroundColor: "#fffdf8", scale: 2 });
+                  const link = document.createElement("a");
+                  link.href = canvas.toDataURL("image/png");
+                  link.download = "challenge-leaderboard.png";
+                  link.click();
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "Could not export the leaderboard image.");
+                } finally {
+                  setExporting(false);
+                }
+              }}
+            >
+              {exporting ? "Saving PNG…" : "Export leaderboard PNG"}
+            </button>
             <a href="/api/export/leaderboard" className="rounded-full bg-pine px-5 py-3 text-center font-semibold text-white">
               Download leaderboard % CSV
             </a>
@@ -657,6 +684,11 @@ export function AdminView() {
               />
             </label>
           </div>
+          {dashboard ? (
+            <div className="mt-6">
+              <LeaderboardSnapshot dashboard={dashboard} />
+            </div>
+          ) : null}
         </article>
       </section>
     </div>

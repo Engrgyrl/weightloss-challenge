@@ -22,9 +22,7 @@ export function useShell() {
 
 const NAV = [
   { href: "/", label: "Leaderboard" },
-  { href: "/winners", label: "Weekly Winners" },
   { href: "/rules", label: "Rules" },
-  { href: "/share", label: "Share" },
 ];
 
 function PasswordGate({
@@ -47,11 +45,10 @@ function PasswordGate({
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-lg flex-col justify-center px-4 py-8">
       <section className="card px-5 py-7 sm:px-8">
-        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-pine">6-Week Weightloss Challenge</p>
-        <h1 className="display mt-3 text-4xl leading-none">{title}</h1>
-        <p className="mt-3 text-sm text-muted">{detail}</p>
+        <h1 className="display text-4xl leading-none">{title}</h1>
+        <p className="mt-3 text-lg text-ink">{detail}</p>
         <form
-          className="mt-6 space-y-3"
+          className="mt-6 space-y-4"
           onSubmit={async (event) => {
             event.preventDefault();
             setBusy(true);
@@ -64,13 +61,13 @@ function PasswordGate({
               setCode("");
               await onUnlocked(result.isAdmin);
             } catch (err) {
-              setError(err instanceof Error ? err.message : "Could not unlock.");
+              setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
             } finally {
               setBusy(false);
             }
           }}
         >
-          <label className="block text-sm font-semibold" htmlFor="access-code">
+          <label className="block text-lg font-semibold" htmlFor="access-code">
             {fieldLabel}
           </label>
           <input
@@ -79,14 +76,14 @@ function PasswordGate({
             autoComplete="current-password"
             value={code}
             onChange={(event) => setCode(event.target.value)}
-            className="w-full rounded-2xl border border-line px-4 py-3 text-base"
+            className="w-full rounded-2xl border border-line px-4 py-3 text-lg"
           />
-          {error ? <p className="text-sm text-clay">{error}</p> : null}
+          {error ? <p className="text-base text-clay">{error}</p> : null}
           <button
-            disabled={busy || code.trim() === ""}
-            className="w-full rounded-full bg-pine px-5 py-3 font-semibold text-white disabled:opacity-50"
+            disabled={busy}
+            className="w-full rounded-full bg-pine px-5 py-3 text-lg font-semibold text-white disabled:opacity-50"
           >
-            {busy ? "Checking…" : "Unlock"}
+            {busy ? "Checking…" : "Sign in"}
           </button>
         </form>
       </section>
@@ -166,7 +163,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (!session) {
     return (
-      <div className="px-4 py-10 text-center text-muted">
+      <div className="px-4 py-10 text-center text-lg text-ink">
         {error ?? "Loading…"}
       </div>
     );
@@ -175,7 +172,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (!session.ready) {
     return (
       <div className="mx-auto flex min-h-screen max-w-lg items-center px-4">
-        <div className="card px-6 py-8">This challenge is locked until its access codes are configured.</div>
+        <div className="card px-6 py-8 text-lg">This challenge is not ready yet.</div>
       </div>
     );
   }
@@ -184,7 +181,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return (
       <PasswordGate
         title="Enter the password"
-        detail="Use the group password for the participant view, or the admin password for the ref panel."
+        detail="Type the password you were given, then tap Sign in."
         fieldLabel="Password"
         adminOnly={false}
         onUnlocked={async (isAdmin) => {
@@ -205,9 +202,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (pathname === "/admin" && !session.isAdmin) {
     return (
       <PasswordGate
-        title="Ref panel"
-        detail="The admin password is required to open participant weights, fees, weigh-ins, drawings, and backups."
-        fieldLabel="Admin password"
+        title="Ref sign in"
+        detail="Enter the ref password to open weights, fees, and drawings."
+        fieldLabel="Password"
         adminOnly={true}
         onUnlocked={async () => {
           await reload();
@@ -216,78 +213,55 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const links = session.isAdmin ? [...NAV, { href: "/admin", label: "Ref Panel" }] : NAV;
+  const links = session.isAdmin ? [...NAV, { href: "/admin", label: "Ref panel" }] : NAV;
 
   return (
     <ShellContext.Provider value={value}>
-      <div className="mx-auto flex min-h-screen w-full max-w-7xl flex-col px-4 py-5 sm:px-6 lg:px-8">
-        <header className="card mb-6 overflow-hidden">
-          <div className="flex flex-col gap-5 px-5 py-6 sm:px-8 lg:flex-row lg:items-end lg:justify-between">
+      <div className="mx-auto flex min-h-screen w-full max-w-6xl flex-col px-4 py-5 sm:px-6">
+        <header className="mb-6">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-pine">Group challenge</p>
-              <h1 className="display mt-2 text-4xl leading-none sm:text-5xl">6-Week Weightloss Challenge</h1>
-              <p className="mt-3 max-w-2xl text-sm text-muted sm:text-base">
-                {dashboard
-                  ? `Weigh-ins from ${dashboard.challenge.startLabel} to ${dashboard.challenge.endLabel}, due by ${dashboard.challenge.cutoffLabel}. Percentages stay visible. Raw weights stay with the refs.`
-                  : "Percentages stay visible. Raw weights stay with the refs."}
-              </p>
+              <h1 className="display text-4xl leading-none sm:text-5xl">6-Week Weightloss Challenge</h1>
+              {dashboard ? (
+                <p className="mt-2 text-lg text-ink">
+                  {dashboard.challenge.startLabel} to {dashboard.challenge.endLabel}
+                </p>
+              ) : null}
             </div>
-            <div className="flex flex-col gap-3 rounded-2xl bg-paper px-4 py-3 text-sm">
-              <div>
-                <p className="font-semibold">{session.isAdmin ? "Ref access" : "Participant view"}</p>
-                <p className="text-muted">{session.isAdmin ? "Weights are visible here only" : "Names and percentages only"}</p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {session.isAdmin ? (
-                  <button
-                    className="rounded-full bg-card px-4 py-2 font-semibold"
-                    onClick={() => void showParticipantView()}
-                  >
-                    Participant view
-                  </button>
-                ) : (
-                  <Link href="/admin" className="rounded-full bg-card px-4 py-2 font-semibold">
-                    Ref login
-                  </Link>
-                )}
-                <button
-                  className="rounded-full bg-pine px-4 py-2 font-semibold text-white"
-                  onClick={() => void logOut()}
-                >
-                  Log out
+            <div className="flex flex-wrap items-center gap-3 text-base">
+              {session.isAdmin ? (
+                <button className="font-semibold text-pine underline-offset-4 hover:underline" onClick={() => void showParticipantView()}>
+                  See participant view
                 </button>
-              </div>
+              ) : (
+                <Link href="/admin" className="text-sm text-ink underline-offset-4 hover:underline">
+                  Ref login
+                </Link>
+              )}
+              <button className="text-sm text-ink underline-offset-4 hover:underline" onClick={() => void logOut()}>
+                Log out
+              </button>
             </div>
           </div>
-          <nav className="flex flex-wrap gap-2 border-t border-line px-4 py-3 sm:px-6">
+          <nav className="mt-4 flex flex-wrap gap-2">
             {links.map((link) => {
               const active = pathname === link.href;
               return (
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition ${
-                    active ? "bg-pine text-white" : "bg-paper text-ink hover:bg-paper-2"
+                  className={`whitespace-nowrap rounded-full px-5 py-2 text-lg font-semibold ${
+                    active ? "bg-pine text-white" : "bg-card text-ink"
                   }`}
                 >
                   {link.label}
                 </Link>
               );
             })}
-            {!session.isAdmin ? (
-              <Link
-                href="/admin"
-                className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition ${
-                  pathname === "/admin" ? "bg-pine text-white" : "bg-paper text-ink hover:bg-paper-2"
-                }`}
-              >
-                Ref login
-              </Link>
-            ) : null}
           </nav>
         </header>
         {error ? (
-          <div className="card mb-6 px-5 py-4 text-clay">{error}</div>
+          <div className="card mb-6 px-5 py-4 text-lg text-clay">{error}</div>
         ) : null}
         <main className="flex-1 pb-10">{children}</main>
       </div>

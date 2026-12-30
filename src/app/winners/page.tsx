@@ -1,10 +1,5 @@
-import { AppShell } from "@/components/AppShell";
-import { WinnersView } from "@/components/WinnersView";
+import { redirect } from "next/navigation";
 
 export default function WinnersPage() {
-  return (
-    <AppShell>
-      <WinnersView />
-    </AppShell>
-  );
+  redirect("/");
 }

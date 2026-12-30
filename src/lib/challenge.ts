@@ -319,6 +319,5 @@ export function challengeRules(
   "The Week 6 overall winner receives the remainder of the pot (60%) for the highest total % lost among paid participants with an on-time final weigh-in.",
   "Weekly % lost for Week n is (previous week weight − Week n weight) ÷ starting weight × 100.",
   "Total % lost is (starting weight − latest entered weight) ÷ starting weight × 100.",
-  "Raw weights stay private to the refs. The team leaderboard shows names and percentages only.",
   ];
 }

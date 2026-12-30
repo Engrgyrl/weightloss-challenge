@@ -1,10 +1,5 @@
-import { AppShell } from "@/components/AppShell";
-import { ShareView } from "@/components/ShareView";
+import { redirect } from "next/navigation";
 
 export default function SharePage() {
-  return (
-    <AppShell>
-      <ShareView />
-    </AppShell>
-  );
+  redirect("/");
 }

@@ -65,6 +65,16 @@ function latestWeight(person, throughWeek) {
   }
   return person.start;
 }
+function qualifiesForWeek(person, week, throughWeek) {
+  if (week < 1 || week > 4) return false;
+  if (!person.paid) return false;
+  if (!onTimeAt(person, week, throughWeek)) return false;
+  return lostMoreThanOne(
+    person.start,
+    weightAt(person, week - 1, throughWeek),
+    weightAt(person, week, throughWeek),
+  );
+}
 function expectedBoard(throughWeek) {
   const rows = PEOPLE.map((person) => {
     const weeks = [1, 2, 3, 4, 5, 6].map((week) => {
@@ -73,7 +83,7 @@ function expectedBoard(throughWeek) {
         weightAt(person, week - 1, throughWeek),
         weightAt(person, week, throughWeek),
       );
-      return { week, percent, display: formatPercent(percent), qualified: percent != null && percent > 1 };
+      return { week, percent, display: formatPercent(percent), qualified: qualifiesForWeek(person, week, throughWeek) };
     });
     const latest = throughWeek === 0 ? person.start : latestWeight(person, throughWeek);
     const total = roundPercent(((person.start - latest) / person.start) * 100);
@@ -185,12 +195,23 @@ function visible(locator) {
 
 async function login(page, password) {
   await visible(page.locator("#access-code")).fill(password);
-  await visible(page.getByRole("button", { name: "Unlock" })).click();
+  await visible(page.getByRole("button", { name: "Sign in" })).click();
   await Promise.race([
     visible(page.locator("#access-code")).waitFor({ state: "hidden", timeout: 8000 }),
-    visible(page.getByText("That password did not match.")).waitFor({ timeout: 8000 }),
+    visible(page.getByText("That password didn't work. Please try again.")).waitFor({ timeout: 8000 }),
   ]);
   await page.waitForLoadState("networkidle");
+}
+
+async function sessionCookie(context) {
+  const cookies = await context.cookies();
+  return cookies.find((cookie) => cookie.name === "wl_session") ?? null;
+}
+
+async function dashboardWithCookie(cookie) {
+  return fetch(`${BASE}/api/dashboard`, {
+    headers: cookie ? { cookie: `wl_session=${cookie.value}` } : {},
+  });
 }
 
 async function logOut(page) {
@@ -200,8 +221,8 @@ async function logOut(page) {
 }
 
 async function openAdmin(page) {
-  if (await visible(page.getByRole("link", { name: "Ref Panel" })).count()) {
-    await visible(page.getByRole("link", { name: "Ref Panel" })).click();
+  if (await visible(page.getByRole("link", { name: "Ref panel" })).count()) {
+    await visible(page.getByRole("link", { name: "Ref panel" })).click();
   } else {
     await visible(page.getByRole("link", { name: "Ref login" })).first().click();
     await login(page, ADMIN);
@@ -305,12 +326,26 @@ async function assertParticipantView(page, throughWeek, label) {
   await page.getByRole("heading", { name: "Leaderboard" }).waitFor();
   const text = await page.locator("body").innerText();
   check(text.includes(pot.total), `${label}: pot ${pot.total}`);
-  check(text.includes(String(pot.paidCount)), `${label}: paid count ${pot.paidCount}`);
   check(text.includes(pot.weekly), `${label}: weekly prize ${pot.weekly}`);
   check(text.includes(pot.grand), `${label}: grand prize ${pot.grand}`);
-  check(!text.includes("Ref Panel"), `${label}: participant view hides Ref Panel`);
+  check(text.includes("Green means that person is in that week's drawing."), `${label}: badge explanation is shown`);
+  check(!text.includes("Ref panel"), `${label}: participant view hides Ref panel`);
+  check(!text.includes("Weekly Winners"), `${label}: participant nav has no Weekly Winners tab`);
+  check(!text.includes("Share"), `${label}: participant nav has no Share tab`);
   check(!text.includes("Download % CSV"), `${label}: participant view hides CSV export`);
+  check(!text.includes("Raw weights stay with the refs"), `${label}: participant page drops the raw-weights note`);
+  check(!text.includes("Group challenge"), `${label}: participant page drops Group challenge`);
+  check(!text.includes("Participant view"), `${label}: participant page drops the status box`);
+  check(await page.getByRole("link", { name: "Leaderboard" }).count() > 0, `${label}: Leaderboard tab is visible`);
+  check(await page.getByRole("link", { name: "Rules" }).count() > 0, `${label}: Rules tab is visible`);
   check(await page.getByRole("link", { name: "Ref login" }).count() > 0, `${label}: Ref login is visible`);
+  check(await page.getByRole("button", { name: "Log out" }).count() > 0, `${label}: Log out stays available`);
+  const badgeCount = await page.locator(".badge-qualify").filter({ visible: true }).count();
+  const expectedBadges = board.reduce(
+    (count, row) => count + row.weeks.filter((week) => week.qualified).length,
+    0,
+  );
+  check(badgeCount === expectedBadges, `${label}: green badges match drawing qualification (${expectedBadges})`);
   for (const person of PEOPLE) {
     check(text.includes(person.name), `${label}: lists ${person.name}`);
   }
@@ -340,6 +375,7 @@ async function assertParticipantView(page, throughWeek, label) {
     for (const week of row.weeks) {
       const cell = actual?.weeks.find((item) => item.week === week.week);
       check(cell?.display === week.display, `${label}: ${row.name} week ${week.week} ${week.display}`);
+      check(cell?.qualified === week.qualified, `${label}: ${row.name} week ${week.week} badge ${week.qualified}`);
     }
   }
   check(payload.pot.totalDisplay === pot.total, `${label}: API pot`);
@@ -356,23 +392,24 @@ async function assertParticipantView(page, throughWeek, label) {
   check(payload.drawings.every((drawing) => drawing.week >= 1 && drawing.week <= 4), `${label}: drawings only cover weeks 1-4`);
 
   await page.goto(`${BASE}/winners`, { waitUntil: "networkidle" });
-  const winners = await page.locator("body").innerText();
-  for (const week of [1, 2, 3, 4]) {
-    const names = expectedQualifiers(week, throughWeek);
-    for (const name of names) check(winners.includes(name), `${label}: week ${week} qualifier ${name}`);
-  }
-  check(!winners.includes("Week 5"), `${label}: winners page has no week 5 drawing`);
-  check(/week 6 overall/i.test(winners), `${label}: winners page shows the overall result, not a week 6 drawing`);
+  await page.waitForURL((url) => url.pathname === "/", { timeout: 8000 });
+  const winners = await page.locator("section").filter({ has: page.getByRole("heading", { name: "Winners" }) }).innerText();
+  check(winners.includes("Week 1"), `${label}: leaderboard shows week 1 winners`);
+  check(winners.includes("Week 4"), `${label}: leaderboard shows week 4 winners`);
+  check(!winners.includes("Week 5"), `${label}: winners block has no week 5 drawing`);
+  check(winners.includes("Overall winner"), `${label}: leaderboard shows the overall winner`);
 
   await page.goto(`${BASE}/rules`, { waitUntil: "networkidle" });
   const rules = await page.locator("body").innerText();
   check(rules.includes("lost strictly more than 1%"), `${label}: rules mention the 1% drawing rule`);
+  check(!rules.includes("Raw weights stay private"), `${label}: rules drop the raw-weights note`);
 
   await page.goto(`${BASE}/share`, { waitUntil: "networkidle" });
+  await page.waitForURL((url) => url.pathname === "/", { timeout: 8000 });
   const share = await page.locator("body").innerText();
-  check(share.includes("Names and percentages only"), `${label}: share view says percentages only`);
-  check(!share.includes("Export share CSV"), `${label}: share view hides export`);
-  for (const person of PEOPLE) check(share.includes(person.name), `${label}: share lists ${person.name}`);
+  check(share.includes("Leaderboard"), `${label}: old share link opens the leaderboard`);
+  check(!share.includes("Export leaderboard PNG"), `${label}: participant view hides the PNG export`);
+  for (const person of PEOPLE) check(share.includes(person.name), `${label}: redirected leaderboard lists ${person.name}`);
 
   const adminState = await page.request.get(`${BASE}/api/admin/state`);
   check(adminState.status() === 401 || adminState.status() === 403, `${label}: admin state blocked for participant`);
@@ -382,9 +419,9 @@ async function assertParticipantView(page, throughWeek, label) {
   check(csv.status() === 401 || csv.status() === 403, `${label}: csv export blocked for participant`);
 
   await page.goto(`${BASE}/admin`, { waitUntil: "networkidle" });
-  await page.getByRole("heading", { name: "Ref panel" }).waitFor();
+  await page.getByRole("heading", { name: "Ref sign in" }).waitFor();
   const gate = await page.locator("body").innerText();
-  check(gate.includes("Admin password"), `${label}: /admin asks for the admin password`);
+  check(gate.includes("Ref sign in"), `${label}: /admin asks for the ref password`);
   check(!gate.includes("Private weigh-in entry"), `${label}: /admin does not show weights to a participant`);
 
   await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
@@ -448,12 +485,28 @@ async function main() {
 
     await page.goto(BASE, { waitUntil: "networkidle" });
     await page.getByRole("heading", { name: "Enter the password" }).waitFor();
-    check((await page.locator("body").innerText()).includes("Password"), "first screen has one password field");
+    const loginText = await page.locator("body").innerText();
+    check(loginText.includes("Password"), "first screen has one password field");
+    check(await page.getByRole("button", { name: "Sign in" }).count() > 0, "first screen has a Sign in button");
+    check((await page.locator("#access-code").count()) === 1, "first screen has one password box");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: path.join(ARTIFACTS, "participant_login_phone.png"), fullPage: true });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.screenshot({ path: path.join(ARTIFACTS, "participant_login_desktop.png"), fullPage: true });
+
+    await login(page, "wrong-password");
+    check(
+      (await page.locator("body").innerText()).includes("That password didn't work. Please try again."),
+      "wrong password shows a friendly error",
+    );
 
     await login(page, ADMIN);
     await page.waitForURL("**/admin", { timeout: 8000 });
-    await visible(page.getByText("Ref access")).waitFor();
+    await page.getByRole("heading", { name: "Participants and fees" }).waitFor();
     check(page.url().includes("/admin"), "admin password on the first screen opens the ref panel");
+    const adminCookie = await sessionCookie(context);
+    const adminRemaining = (adminCookie?.expires ?? 0) - Date.now() / 1000;
+    check(adminRemaining > 60 * 60 && adminRemaining < 2 * 24 * 60 * 60, "admin session is shorter than two days");
 
     await addParticipants(page);
     await enterWeek(page, 0);
@@ -462,7 +515,10 @@ async function main() {
 
     await logOut(page);
     await login(page, GROUP);
-    await visible(page.getByText("Participant view")).waitFor();
+    await page.getByRole("heading", { name: "Leaderboard" }).waitFor();
+    const participantCookie = await sessionCookie(context);
+    const participantRemaining = (participantCookie?.expires ?? 0) - Date.now() / 1000;
+    check(participantRemaining > 40 * 24 * 60 * 60, "participant session lasts through the challenge");
     await assertParticipantView(page, 0, "after starting weights");
 
     for (const week of [1, 2, 3, 4, 5, 6]) {
@@ -478,9 +534,18 @@ async function main() {
         await assertParticipantView(page, 3, "week 3 phone");
         await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
         await page.screenshot({ path: path.join(ARTIFACTS, "e2e_participant_week3_phone.png"), fullPage: true });
+        await page.screenshot({ path: path.join(ARTIFACTS, "participant_leaderboard_phone.png"), fullPage: true });
+        await page.screenshot({ path: path.join(ARTIFACTS, "participant_leaderboard_phone_top.png") });
+        await page.locator("header").screenshot({ path: path.join(ARTIFACTS, "participant_nav_phone.png") });
+        await page.goto(`${BASE}/rules`, { waitUntil: "networkidle" });
+        await page.screenshot({ path: path.join(ARTIFACTS, "participant_rules_phone.png"), fullPage: true });
         await page.setViewportSize({ width: 1280, height: 900 });
         await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
         await page.screenshot({ path: path.join(ARTIFACTS, "e2e_participant_week3_desktop.png"), fullPage: true });
+        await page.screenshot({ path: path.join(ARTIFACTS, "participant_leaderboard_desktop.png"), fullPage: true });
+        await page.locator("header").screenshot({ path: path.join(ARTIFACTS, "participant_nav_desktop.png") });
+        await page.goto(`${BASE}/rules`, { waitUntil: "networkidle" });
+        await page.screenshot({ path: path.join(ARTIFACTS, "participant_rules_desktop.png"), fullPage: true });
 
         await visible(page.getByRole("link", { name: "Ref login" })).first().click();
         await login(page, ADMIN);
@@ -499,11 +564,19 @@ async function main() {
         check(rules.includes("Wednesday, Jan 6, 2027"), "participants see the updated start date");
         await logOut(page);
         await login(page, ADMIN);
-        check((await page.locator("body").innerText()).includes("Ref access"), "admin login still works after settings changes");
-        await visible(page.getByRole("button", { name: "Participant view" })).click();
-        await visible(page.getByText("Participant view")).waitFor();
+        await page.getByRole("heading", { name: "Participants and fees" }).waitFor();
+        check(page.url().includes("/admin"), "admin login still works after settings changes");
+        const adminBeforeSwitch = await sessionCookie(context);
+        await visible(page.getByRole("button", { name: "See participant view" })).click();
+        await page.getByRole("heading", { name: "Leaderboard" }).waitFor();
         await visible(page.getByRole("link", { name: "Ref login" })).first().waitFor();
-        check(!(await page.locator("body").innerText()).includes("Ref Panel"), "participant view drops admin rights");
+        check(!(await page.locator("body").innerText()).includes("Ref panel"), "participant view drops admin rights");
+        const revokedAdmin = await dashboardWithCookie(adminBeforeSwitch);
+        check(revokedAdmin.status === 401, "switching to participant view revokes the old admin session");
+        const adminStateAfterSwitch = await fetch(`${BASE}/api/admin/state`, {
+          headers: { cookie: `wl_session=${adminBeforeSwitch.value}` },
+        });
+        check(adminStateAfterSwitch.status === 401 || adminStateAfterSwitch.status === 403, "copied admin cookie cannot open the ref panel after the switch");
       }
     }
 
@@ -525,6 +598,20 @@ async function main() {
     const adminCsvText = await adminCsv.text();
     check(adminCsv.ok() && adminCsvText.includes("196"), "admin backup CSV includes weights");
 
+    await page.goto(`${BASE}/admin`, { waitUntil: "networkidle" });
+    await page.getByRole("heading", { name: "Backup and exports" }).waitFor();
+    const exportArea = page.locator("#ref-export-area");
+    await exportArea.scrollIntoViewIfNeeded();
+    const exportText = await exportArea.innerText();
+    check(exportText.includes("Export leaderboard PNG"), "ref panel keeps the leaderboard PNG export");
+    check(exportText.includes("Names and percentages only"), "PNG snapshot says percentages only");
+    check(!exportText.includes("196"), "PNG snapshot hides raw weights");
+    await exportArea.screenshot({ path: path.join(ARTIFACTS, "ref_panel_export.png") });
+    const downloadPromise = page.waitForEvent("download", { timeout: 15000 }).catch(() => null);
+    await visible(page.getByRole("button", { name: "Export leaderboard PNG" })).click();
+    const download = await downloadPromise;
+    check(download?.suggestedFilename() === "challenge-leaderboard.png", "ref panel downloads the leaderboard PNG");
+
     await page.request.post(`${BASE}/api/admin/participants`, {
       headers: { "content-type": "application/json", origin: BASE },
       data: { name: "Temporary Person" },
@@ -538,11 +625,10 @@ async function main() {
     check(restored.participants.length === PEOPLE.length, "backup restore removes the temporary participant");
     check(restored.participants.some((person) => person.name === "Avery Chen"), "backup restore keeps Avery Chen");
 
-    await page.goto(`${BASE}/winners`, { waitUntil: "networkidle" });
-    // still admin, switch to participant view for the public winners page
-    await visible(page.getByRole("button", { name: "Participant view" })).click();
-    await page.goto(`${BASE}/winners`, { waitUntil: "networkidle" });
-    const finalWinners = await page.locator("body").innerText();
+    await visible(page.getByRole("button", { name: "See participant view" })).click();
+    await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
+    await page.waitForURL((url) => url.pathname === "/", { timeout: 8000 });
+    const finalWinners = await page.locator("section").filter({ has: page.getByRole("heading", { name: "Winners" }) }).innerText();
     const best = Math.max(
       ...PEOPLE.filter((person) => person.paid && person.weeks[5] != null && onTimeAt(person, 6, 6)).map((person) => {
         const latest = latestWeight(person, 6);
@@ -555,13 +641,16 @@ async function main() {
     }).map((person) => person.name);
     for (const name of winners) check(finalWinners.includes(name), `final winner ${name} is shown`);
     check(finalWinners.includes(potFor(9).grand), `grand prize ${potFor(9).grand} is shown`);
-    check(!finalWinners.includes("Week 5"), "final winners page still has no week 5 drawing");
-    check(/week 6 overall/i.test(finalWinners), "final winners page shows the overall result");
+    check(!finalWinners.includes("Week 5"), "final winners block still has no week 5 drawing");
+    check(finalWinners.includes("Overall winner"), "final leaderboard shows the overall winner");
     await page.screenshot({ path: path.join(ARTIFACTS, "e2e_participant_final_desktop.png"), fullPage: true });
+    await page.screenshot({ path: path.join(ARTIFACTS, "participant_final_leaderboard_desktop.png"), fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
     await assertParticipantView(page, 6, "final phone");
     await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
     await page.screenshot({ path: path.join(ARTIFACTS, "e2e_participant_final_phone.png"), fullPage: true });
+    await page.screenshot({ path: path.join(ARTIFACTS, "participant_final_leaderboard_phone.png"), fullPage: true });
+    await page.screenshot({ path: path.join(ARTIFACTS, "participant_final_leaderboard_phone_top.png") });
     await page.setViewportSize({ width: 1280, height: 900 });
 
     // Role switching, reload, back button, and server restart.
@@ -570,15 +659,28 @@ async function main() {
       await login(page, GROUP);
       await visible(page.getByRole("link", { name: "Ref login" })).first().click();
       await login(page, ADMIN);
-      await visible(page.getByRole("button", { name: "Participant view" })).click();
+      await visible(page.getByRole("button", { name: "See participant view" })).click();
       await page.waitForURL((url) => url.pathname === "/", { timeout: 8000 });
-      await visible(page.getByText("Participant view")).waitFor();
+      await page.getByRole("heading", { name: "Leaderboard" }).waitFor();
       check(new URL(page.url()).pathname === "/", `role switch ${i + 1} lands on the participant leaderboard`);
     }
     await page.reload({ waitUntil: "networkidle" });
-    const keptSession = await visible(page.getByText("Participant view")).waitFor({ timeout: 8000 }).then(() => true, () => false);
+    const keptSession = await page.getByRole("heading", { name: "Leaderboard" }).waitFor({ timeout: 8000 }).then(() => true, () => false);
     check(keptSession, "reload keeps the participant session");
+
+    const other = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const otherPage = await other.newPage();
+    await otherPage.goto(BASE, { waitUntil: "networkidle" });
+    await login(otherPage, GROUP);
+    await otherPage.getByRole("heading", { name: "Leaderboard" }).waitFor();
+    const copied = await sessionCookie(context);
     await logOut(page);
+    const reused = await dashboardWithCookie(copied);
+    check(reused.status === 401, "logout revokes a copied participant cookie");
+    await otherPage.reload({ waitUntil: "networkidle" });
+    check(await otherPage.getByRole("heading", { name: "Leaderboard" }).count() > 0, "logout does not sign out another person with the same password");
+    await other.close();
+
     await page.goBack({ waitUntil: "networkidle" });
     await page.waitForTimeout(500);
     const afterBack = await page.locator("body").innerText();
@@ -590,16 +692,16 @@ async function main() {
     await waitForServer(server);
     await page.goto(`${BASE}/admin`, { waitUntil: "networkidle" });
     const afterRestart = await page.locator("body").innerText();
-    check(afterRestart.includes("Ref access") || afterRestart.includes("Participants and fees"), "admin session survives a server restart");
+    check(afterRestart.includes("Participants and fees"), "admin session survives a server restart");
     await logOut(page);
     await login(page, GROUP);
-    await visible(page.getByText("Participant view")).waitFor();
+    await page.getByRole("heading", { name: "Leaderboard" }).waitFor();
     check((await page.locator("body").innerText()).includes("Avery Chen"), "challenge data survives a server restart");
 
     // Group password must not open admin.
     await page.goto(`${BASE}/admin`, { waitUntil: "networkidle" });
     await login(page, GROUP);
-    check((await page.locator("body").innerText()).includes("That password did not match."), "group password cannot open the ref panel");
+    check((await page.locator("body").innerText()).includes("That password didn't work. Please try again."), "group password cannot open the ref panel");
   } catch (error) {
     failures.push(error instanceof Error ? error.message : String(error));
     console.error(error);

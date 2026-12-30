@@ -1,6 +1,6 @@
 import { jsonError, privateJson, rejectCrossSite } from "@/lib/auth";
 import { codesReady } from "@/lib/passwords";
-import { createSessionToken, readSession, sessionCookie } from "@/lib/session";
+import { createSessionToken, readSession, revokeSession, sessionCookie } from "@/lib/session";
 
 export async function GET(request: Request) {
   try {
@@ -28,9 +28,10 @@ export async function POST(request: Request) {
     if (!session) return jsonError(401, "Enter the password.");
     const body = (await request.json().catch(() => null)) as { role?: unknown } | null;
     if (body?.role !== "viewer") return jsonError(400, "Choose the participant view.");
-    const token = await createSessionToken("viewer");
+    await revokeSession(session);
+    const created = await createSessionToken("viewer");
     const response = privateJson({ ok: true, isAdmin: false });
-    response.headers.append("set-cookie", sessionCookie(token, request));
+    response.headers.append("set-cookie", sessionCookie(created.token, request, created.maxAge));
     return response;
   } catch (error) {
     console.error(error);

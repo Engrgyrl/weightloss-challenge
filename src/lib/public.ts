@@ -112,7 +112,7 @@ export function buildPublicDashboard(input: {
             week,
             percent,
             display: formatPercent(percent),
-            qualified: percent != null && percent > 1,
+            qualified: (week === 1 || week === 2 || week === 3 || week === 4) && qualifiesForDrawing(person, week),
             dateLabel: weeks.find((item) => item.week === week)?.displayDate ?? "",
           };
         }),

@@ -103,9 +103,54 @@ test("public dashboard never includes raw weights", () => {
   assert.equal(JSON.stringify(dashboard).includes("200"), false);
   assert.equal(JSON.stringify(dashboard).includes("196"), false);
   assert.equal(dashboard.leaderboard[0]?.weeks[0]?.display, "2.00%");
+  assert.equal(dashboard.leaderboard[0]?.weeks[0]?.qualified, true);
   assert.match(leaderboardCsv(dashboard), /Alex/);
   assert.match(leaderboardCsv(dashboard), /Tue, Jan 12, 2027/);
   assert.equal(leaderboardCsv(dashboard).includes("200"), false);
+});
+
+test("green badge qualification matches the weekly drawing rules", () => {
+  const dashboard = buildPublicDashboard({
+    entryFeeCents: 2000,
+    drawings: [],
+    participants: [
+      {
+        id: "1",
+        name: "Paid",
+        feePaid: true,
+        weighIns: [
+          { week: 0, weight: 200, onTime: true },
+          { week: 1, weight: 196, onTime: true },
+          { week: 5, weight: 190, onTime: true },
+        ],
+      },
+      {
+        id: "2",
+        name: "Unpaid",
+        feePaid: false,
+        weighIns: [
+          { week: 0, weight: 200, onTime: true },
+          { week: 1, weight: 196, onTime: true },
+        ],
+      },
+      {
+        id: "3",
+        name: "Late",
+        feePaid: true,
+        weighIns: [
+          { week: 0, weight: 200, onTime: true },
+          { week: 1, weight: 196, onTime: false },
+        ],
+      },
+    ],
+  });
+  const paid = dashboard.leaderboard.find((row) => row.name === "Paid");
+  const unpaid = dashboard.leaderboard.find((row) => row.name === "Unpaid");
+  const late = dashboard.leaderboard.find((row) => row.name === "Late");
+  assert.equal(paid?.weeks[0]?.qualified, true);
+  assert.equal(paid?.weeks[4]?.qualified, false);
+  assert.equal(unpaid?.weeks[0]?.qualified, false);
+  assert.equal(late?.weeks[0]?.qualified, false);
 });
 
 test("rules name the configured weigh-in refs", () => {
