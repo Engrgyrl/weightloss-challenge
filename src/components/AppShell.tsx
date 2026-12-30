@@ -183,13 +183,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const start = window.setTimeout(() => void reload(), 0);
     const timer = window.setInterval(() => void reload(), 8000);
     const onShow = () => void reload();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void reload();
+    };
     window.addEventListener("pageshow", onShow);
+    window.addEventListener("focus", onShow);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       window.clearTimeout(start);
       window.clearInterval(timer);
       window.removeEventListener("pageshow", onShow);
+      window.removeEventListener("focus", onShow);
+      document.removeEventListener("visibilitychange", onVisible);
     };
-  }, []);
+  }, [pathname]);
 
   const value = useMemo(
     () => ({ viewer, dashboard, error, reload }),

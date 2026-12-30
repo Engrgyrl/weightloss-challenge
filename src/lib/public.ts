@@ -181,7 +181,7 @@ export function buildPublicDashboard(input: {
       winnerNames,
       ready: winnerNames.length > 0,
     },
-    rules: challengeRules(input.weighInRefs, schedule),
+    rules: challengeRules(input.weighInRefs, schedule, input.entryFeeCents),
   };
 }
 

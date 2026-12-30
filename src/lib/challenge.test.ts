@@ -4,6 +4,7 @@ import {
   buildWeeks,
   challengeRules,
   cutoffPassed,
+  DEFAULT_WEIGH_IN_REFS,
   defaultSchedule,
   formatPercent,
   nextWeighIn,
@@ -171,6 +172,57 @@ test("rules name the configured weigh-in refs", () => {
     "2027-01-20",
   );
   assert.equal(challengeRules().some((rule) => rule.includes("Tereasa or Leslie")), true);
+});
+
+test("rules line 2 uses the saved entry fee", () => {
+  assert.equal(
+    challengeRules()[1],
+    "The entry fee is due before the first weigh-in. The fee is $20.00 and can be updated by a ref.",
+  );
+  assert.equal(
+    challengeRules(DEFAULT_WEIGH_IN_REFS, defaultSchedule(), 2500)[1],
+    "The entry fee is due before the first weigh-in. The fee is $25.00 and can be updated by a ref.",
+  );
+  assert.equal(challengeRules()[1].includes("$20 and"), false);
+  const dashboard = buildPublicDashboard({
+    entryFeeCents: 3500,
+    drawings: [],
+    participants: [],
+  });
+  assert.equal(
+    dashboard.rules[1],
+    "The entry fee is due before the first weigh-in. The fee is $35.00 and can be updated by a ref.",
+  );
+  assert.equal(dashboard.pot.entryFeeDisplay, "$35.00");
+});
+
+test("rules follow saved dates, cutoff, and week overrides", () => {
+  const shifted = challengeRules("Tereasa or Jordan", {
+    startDate: "2027-01-06",
+    cutoffTime: "13:00",
+    weekDateOverrides: {},
+  }, 2500);
+  assert.equal(shifted[0], "The challenge runs from Wednesday, Jan 6, 2027 through Wednesday, Feb 17, 2027.");
+  assert.equal(shifted[2], "Weigh in each Wednesday by 1:00 PM MT with Tereasa or Jordan");
+  assert.equal(shifted[4], "Starting weight is recorded on Wed, Jan 6, 2027.");
+  assert.equal(shifted[6].includes("1:00 PM MT"), true);
+
+  const sameDayOverride = challengeRules(DEFAULT_WEIGH_IN_REFS, {
+    ...defaultSchedule(),
+    weekDateOverrides: { 2: "2027-02-23" },
+  });
+  assert.equal(
+    sameDayOverride[2],
+    "Weigh in each Tuesday by 12:00 PM MT with Tereasa or Leslie. Dates: Tue, Jan 5, 2027; Tue, Jan 12, 2027; Tue, Feb 23, 2027; Tue, Jan 26, 2027; Tue, Feb 2, 2027; Tue, Feb 9, 2027; Tue, Feb 16, 2027",
+  );
+
+  const mixedDays = challengeRules(DEFAULT_WEIGH_IN_REFS, {
+    ...defaultSchedule(),
+    weekDateOverrides: { 2: "2027-01-21" },
+  });
+  assert.equal(mixedDays[2].startsWith("Weigh in by 12:00 PM MT with Tereasa or Leslie on each scheduled date:"), true);
+  assert.equal(mixedDays[2].includes("Thu, Jan 21, 2027"), true);
+  assert.equal(mixedDays[2].includes("Weigh in each Tuesday"), false);
 });
 
 test("next weigh-in uses Mountain Time noon cutoffs", () => {

@@ -567,14 +567,94 @@ async function main() {
         await visible(page.getByRole("button", { name: "Save weigh-in refs" })).click();
         await page.waitForTimeout(400);
         await visible(page.locator("#challenge-start-date")).fill("2027-01-06");
+        await visible(page.locator("#cutoff-time")).fill("13:00");
+        await visible(page.locator("label").filter({ hasText: "Week 2 override" }).locator("input")).fill("2027-01-21");
         await visible(page.getByRole("button", { name: "Save schedule" })).click();
         await page.waitForTimeout(500);
+        await page.locator("form").filter({ has: page.getByRole("button", { name: "Save entry fee" }) }).locator("input").fill("25");
+        await visible(page.getByRole("button", { name: "Save entry fee" })).click();
+        await page.waitForTimeout(500);
+
+        await page.goto(`${BASE}/rules`, { waitUntil: "networkidle" });
+        await page.getByRole("heading", { name: "Rules" }).waitFor();
+        const adminRules = await page.locator("body").innerText();
+        const adminFeeLine = await page.locator("ol li").nth(1).innerText();
+        check(adminFeeLine.includes("The fee is $25.00"), "ref rules line 2 shows the updated fee");
+        check(!adminFeeLine.includes("$20"), "ref rules line 2 drops the old $20 fee");
+        check(adminRules.includes("The entry fee is $25.00"), "ref rules intro shows the updated fee");
+        check(adminRules.includes("Tereasa or Jordan"), "ref rules show the updated weigh-in refs");
+        check(adminRules.includes("Wednesday, Jan 6, 2027"), "ref rules show the updated start date");
+        check(adminRules.includes("1:00 PM MT"), "ref rules show the updated cutoff");
+        check(adminRules.includes("Thu, Jan 21, 2027"), "ref rules show the week 2 override date");
+        check(adminRules.includes("on each scheduled date"), "ref rules word mixed weigh-in days from the override");
+        check(!adminRules.includes("Weigh in each Wednesday"), "ref rules do not claim every week is Wednesday after the override");
+
         await logOut(page);
         await login(page, GROUP);
         await page.goto(`${BASE}/rules`, { waitUntil: "networkidle" });
+        await page.getByRole("heading", { name: "Rules" }).waitFor();
         const rules = await page.locator("body").innerText();
+        const feeLine = await page.locator("ol li").nth(1).innerText();
+        check(feeLine.includes("The fee is $25.00"), "participant rules line 2 shows the updated fee");
+        check(!feeLine.includes("$20"), "participant rules line 2 drops the old $20 fee");
+        check(rules.includes("The entry fee is $25.00"), "participants see the updated fee in the rules intro");
         check(rules.includes("Tereasa or Jordan"), "participants see the updated weigh-in refs");
         check(rules.includes("Wednesday, Jan 6, 2027"), "participants see the updated start date");
+        check(rules.includes("1:00 PM MT"), "participants see the updated cutoff");
+        check(rules.includes("Thu, Jan 21, 2027"), "participants see the week 2 override date");
+        check(rules.includes("on each scheduled date"), "participant rules word mixed weigh-in days from the override");
+        check(rules.includes(potFor(9, 2500).weekly), "participant rules show the weekly prize from the updated fee");
+        check(rules.includes(potFor(9, 2500).grand), "participant rules show the grand prize from the updated fee");
+
+        await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
+        await page.getByRole("heading", { name: "Leaderboard" }).waitFor();
+        const boardBefore = await page.locator("body").innerText();
+        check(boardBefore.includes(`Pot ${potFor(9, 2500).total}`), "participant leaderboard shows the pot from the updated fee");
+
+        await page.goto(`${BASE}/rules`, { waitUntil: "networkidle" });
+        await page.getByRole("heading", { name: "Rules" }).waitFor();
+        const adminContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+        const adminPage = await adminContext.newPage();
+        await adminPage.goto(`${BASE}/admin`, { waitUntil: "networkidle" });
+        await login(adminPage, ADMIN);
+        await adminPage.getByRole("heading", { name: "Participants and fees" }).waitFor();
+        const feeSave = await adminPage.request.patch(`${BASE}/api/admin/settings`, {
+          headers: { origin: BASE, "content-type": "application/json" },
+          data: { entryFeeDollars: 30 },
+        });
+        check(feeSave.ok(), "admin can change the fee while a participant keeps Rules open");
+        await page.bringToFront();
+        await page.evaluate(() => {
+          window.dispatchEvent(new Event("focus"));
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+        const liveFeeLine = page.locator("ol li").nth(1);
+        await liveFeeLine.filter({ hasText: "The fee is $30.00" }).waitFor({ timeout: 12000 });
+        check((await liveFeeLine.innerText()).includes("The fee is $30.00"), "open participant Rules page updates line 2 after the fee changes");
+        check(page.url().includes("/rules"), "participant stayed on Rules while line 2 updated");
+
+        await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
+        await page.getByRole("heading", { name: "Leaderboard" }).waitFor();
+        const feeRestore = await adminPage.request.patch(`${BASE}/api/admin/settings`, {
+          headers: { origin: BASE, "content-type": "application/json" },
+          data: { entryFeeDollars: 20 },
+        });
+        check(feeRestore.ok(), "admin can restore the $20 fee");
+        await page.bringToFront();
+        await page.evaluate(() => {
+          window.dispatchEvent(new Event("focus"));
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+        await page.getByText(`Pot ${potFor(9).total}`).waitFor({ timeout: 12000 });
+        check((await page.locator("body").innerText()).includes(`Pot ${potFor(9).total}`), "open participant leaderboard updates the pot after the fee changes");
+
+        const scheduleRestore = await adminPage.request.patch(`${BASE}/api/admin/settings`, {
+          headers: { origin: BASE, "content-type": "application/json" },
+          data: { startDate: "2027-01-06", cutoffTime: "12:00", weekDateOverrides: {} },
+        });
+        check(scheduleRestore.ok(), "admin can restore the cutoff and clear the week override");
+        await adminContext.close();
+
         await logOut(page);
         await login(page, ADMIN);
         await page.getByRole("heading", { name: "Participants and fees" }).waitFor();

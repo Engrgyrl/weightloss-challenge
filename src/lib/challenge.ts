@@ -298,9 +298,22 @@ export function rankParticipants<T extends { name: string; totalPercent: number 
 
 export const DEFAULT_WEIGH_IN_REFS = "Tereasa or Leslie";
 
+function weighInRule(weeks: ChallengeWeek[], cutoff: string, refs: string, schedule: ChallengeSchedule): string {
+  const weekdays = new Set(weeks.map((week) => weekdayName(week.date)));
+  const dates = weeks.map((week) => week.displayDate).join("; ");
+  const hasOverrides = Object.keys(schedule.weekDateOverrides).length > 0;
+  if (weekdays.size === 1) {
+    const day = weekdayName(weeks[0].date);
+    const base = `Weigh in each ${day} by ${cutoff} MT with ${refs}`;
+    return hasOverrides ? `${base}. Dates: ${dates}` : base;
+  }
+  return `Weigh in by ${cutoff} MT with ${refs} on each scheduled date: ${dates}`;
+}
+
 export function challengeRules(
   weighInRefs: string = DEFAULT_WEIGH_IN_REFS,
   schedule: ChallengeSchedule = defaultSchedule(),
+  entryFeeCents: number = DEFAULT_ENTRY_FEE_CENTS,
 ): string[] {
   const refs = weighInRefs.trim() || DEFAULT_WEIGH_IN_REFS;
   const weeks = buildWeeks(schedule);
@@ -309,8 +322,8 @@ export function challengeRules(
   const cutoff = formatCutoffTime(schedule.cutoffTime);
   return [
   `The challenge runs from ${formatLongDate(start.date)} through ${formatLongDate(end.date)}.`,
-  "The entry fee is due before the first weigh-in. The default fee is $20 and can be updated by a ref.",
-  `Weigh in each ${weekdayName(start.date)} by ${cutoff} MT with ${refs}`,
+  `The entry fee is due before the first weigh-in. The fee is ${formatMoney(entryFeeCents)} and can be updated by a ref.`,
+  weighInRule(weeks, cutoff, refs, schedule),
   "Use the same scale each week.",
   `Starting weight is recorded on ${start.displayDate}.`,
   "Weeks 1–4 each hold a weekly drawing worth 10% of the total pot.",
