@@ -322,7 +322,7 @@ export function challengeRules(
   const cutoff = formatCutoffTime(schedule.cutoffTime);
   return [
   `The challenge runs from ${formatLongDate(start.date)} through ${formatLongDate(end.date)}.`,
-  `The entry fee is due before the first weigh-in. The fee is ${formatMoney(entryFeeCents)} and can be updated by a ref.`,
+  `The ${formatMoney(entryFeeCents)} entry fee is due before the first weigh-in.`,
   weighInRule(weeks, cutoff, refs, schedule),
   "Use the same scale each week.",
   `Starting weight is recorded on ${start.displayDate}.`,

@@ -177,13 +177,13 @@ test("rules name the configured weigh-in refs", () => {
 test("rules line 2 uses the saved entry fee", () => {
   assert.equal(
     challengeRules()[1],
-    "The entry fee is due before the first weigh-in. The fee is $20.00 and can be updated by a ref.",
+    "The $20.00 entry fee is due before the first weigh-in.",
   );
   assert.equal(
     challengeRules(DEFAULT_WEIGH_IN_REFS, defaultSchedule(), 2500)[1],
-    "The entry fee is due before the first weigh-in. The fee is $25.00 and can be updated by a ref.",
+    "The $25.00 entry fee is due before the first weigh-in.",
   );
-  assert.equal(challengeRules()[1].includes("$20 and"), false);
+  assert.equal(challengeRules()[1].includes("updated by a ref"), false);
   const dashboard = buildPublicDashboard({
     entryFeeCents: 3500,
     drawings: [],
@@ -191,7 +191,7 @@ test("rules line 2 uses the saved entry fee", () => {
   });
   assert.equal(
     dashboard.rules[1],
-    "The entry fee is due before the first weigh-in. The fee is $35.00 and can be updated by a ref.",
+    "The $35.00 entry fee is due before the first weigh-in.",
   );
   assert.equal(dashboard.pot.entryFeeDisplay, "$35.00");
 });

@@ -579,7 +579,7 @@ async function main() {
         await page.getByRole("heading", { name: "Rules" }).waitFor();
         const adminRules = await page.locator("body").innerText();
         const adminFeeLine = await page.locator("ol li").nth(1).innerText();
-        check(adminFeeLine.includes("The fee is $25.00"), "ref rules line 2 shows the updated fee");
+        check(adminFeeLine.includes("The $25.00 entry fee is due before the first weigh-in."), "ref rules line 2 shows the updated fee");
         check(!adminFeeLine.includes("$20"), "ref rules line 2 drops the old $20 fee");
         check(adminRules.includes("The entry fee is $25.00"), "ref rules intro shows the updated fee");
         check(adminRules.includes("Tereasa or Jordan"), "ref rules show the updated weigh-in refs");
@@ -595,7 +595,7 @@ async function main() {
         await page.getByRole("heading", { name: "Rules" }).waitFor();
         const rules = await page.locator("body").innerText();
         const feeLine = await page.locator("ol li").nth(1).innerText();
-        check(feeLine.includes("The fee is $25.00"), "participant rules line 2 shows the updated fee");
+        check(feeLine.includes("The $25.00 entry fee is due before the first weigh-in."), "participant rules line 2 shows the updated fee");
         check(!feeLine.includes("$20"), "participant rules line 2 drops the old $20 fee");
         check(rules.includes("The entry fee is $25.00"), "participants see the updated fee in the rules intro");
         check(rules.includes("Tereasa or Jordan"), "participants see the updated weigh-in refs");
@@ -629,8 +629,8 @@ async function main() {
           document.dispatchEvent(new Event("visibilitychange"));
         });
         const liveFeeLine = page.locator("ol li").nth(1);
-        await liveFeeLine.filter({ hasText: "The fee is $30.00" }).waitFor({ timeout: 12000 });
-        check((await liveFeeLine.innerText()).includes("The fee is $30.00"), "open participant Rules page updates line 2 after the fee changes");
+        await liveFeeLine.filter({ hasText: "The $30.00 entry fee is due before the first weigh-in." }).waitFor({ timeout: 12000 });
+        check((await liveFeeLine.innerText()).includes("The $30.00 entry fee is due before the first weigh-in."), "open participant Rules page updates line 2 after the fee changes");
         check(page.url().includes("/rules"), "participant stayed on Rules while line 2 updated");
 
         await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
