@@ -10,19 +10,33 @@ function clientKey(request: Request): string {
   return forwarded || "local";
 }
 
+function prune(now: number) {
+  if (buckets.size <= MAX_KEYS) return;
+  for (const [key, bucket] of buckets) {
+    if (bucket.resetAt <= now) buckets.delete(key);
+  }
+}
+
 export function tooManyUnlockAttempts(request: Request): boolean {
   const now = Date.now();
-  if (buckets.size > MAX_KEYS) {
-    for (const [key, bucket] of buckets) {
-      if (bucket.resetAt <= now) buckets.delete(key);
-    }
-  }
+  prune(now);
+  const current = buckets.get(clientKey(request));
+  if (!current || current.resetAt <= now) return false;
+  return current.count >= MAX_ATTEMPTS;
+}
+
+export function recordUnlockFailure(request: Request): void {
+  const now = Date.now();
+  prune(now);
   const key = clientKey(request);
   const current = buckets.get(key);
   if (!current || current.resetAt <= now) {
     buckets.set(key, { count: 1, resetAt: now + WINDOW_MS });
-    return false;
+    return;
   }
   current.count += 1;
-  return current.count > MAX_ATTEMPTS;
+}
+
+export function clearUnlockFailures(request: Request): void {
+  buckets.delete(clientKey(request));
 }

@@ -30,13 +30,15 @@ const NAV = [
 function PasswordGate({
   title,
   detail,
-  role,
+  fieldLabel,
+  adminOnly,
   onUnlocked,
 }: {
   title: string;
   detail: string;
-  role: "viewer" | "admin";
-  onUnlocked: () => Promise<void>;
+  fieldLabel: string;
+  adminOnly: boolean;
+  onUnlocked: (isAdmin: boolean) => Promise<void>;
 }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -55,9 +57,12 @@ function PasswordGate({
             setBusy(true);
             setError(null);
             try {
-              await api("/api/unlock", { method: "POST", body: JSON.stringify({ code, role }) });
+              const result = await api<{ ok: true; isAdmin: boolean }>("/api/unlock", {
+                method: "POST",
+                body: JSON.stringify(adminOnly ? { code, role: "admin" } : { code }),
+              });
               setCode("");
-              await onUnlocked();
+              await onUnlocked(result.isAdmin);
             } catch (err) {
               setError(err instanceof Error ? err.message : "Could not unlock.");
             } finally {
@@ -66,7 +71,7 @@ function PasswordGate({
           }}
         >
           <label className="block text-sm font-semibold" htmlFor="access-code">
-            {role === "admin" ? "Admin password" : "Group password"}
+            {fieldLabel}
           </label>
           <input
             id="access-code"
@@ -123,9 +128,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const start = window.setTimeout(() => void reload(), 0);
     const timer = window.setInterval(() => void reload(), 8000);
+    const onShow = () => void reload();
+    window.addEventListener("pageshow", onShow);
     return () => {
       window.clearTimeout(start);
       window.clearInterval(timer);
+      window.removeEventListener("pageshow", onShow);
     };
   }, []);
 
@@ -133,6 +141,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     () => ({ viewer, dashboard, error, reload }),
     [viewer, dashboard, error],
   );
+
+  async function logOut() {
+    try {
+      await api("/api/unlock", { method: "DELETE" });
+      setSession({ ready: true, unlocked: false, isAdmin: false });
+      setDashboard(null);
+      setViewer(null);
+      setError(null);
+      window.location.assign("/");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not log out.");
+    }
+  }
+
+  async function showParticipantView() {
+    try {
+      await api("/api/session", { method: "POST", body: JSON.stringify({ role: "viewer" }) });
+      window.location.assign("/");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not switch to the participant view.");
+    }
+  }
 
   if (!session) {
     return (
@@ -153,10 +183,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (!session.unlocked) {
     return (
       <PasswordGate
-        title="Enter the group password"
-        detail="Coworkers use one shared password to open the leaderboard, winners, rules, and share view."
-        role="viewer"
-        onUnlocked={reload}
+        title="Enter the password"
+        detail="Use the group password for the participant view, or the admin password for the ref panel."
+        fieldLabel="Password"
+        adminOnly={false}
+        onUnlocked={async (isAdmin) => {
+          if (isAdmin) {
+            window.location.assign("/admin");
+            return;
+          }
+          if (pathname === "/admin") {
+            window.location.assign("/");
+            return;
+          }
+          await reload();
+        }}
       />
     );
   }
@@ -165,9 +206,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return (
       <PasswordGate
         title="Ref panel"
-        detail="Only the refs can open participant weights, fees, weigh-ins, drawings, and backups."
-        role="admin"
-        onUnlocked={reload}
+        detail="The admin password is required to open participant weights, fees, weigh-ins, drawings, and backups."
+        fieldLabel="Admin password"
+        adminOnly={true}
+        onUnlocked={async () => {
+          await reload();
+        }}
       />
     );
   }
@@ -188,20 +232,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   : "Percentages stay visible. Raw weights stay with the refs."}
               </p>
             </div>
-            <div className="flex flex-col gap-3 rounded-2xl bg-paper px-4 py-3 text-sm sm:flex-row sm:items-center">
+            <div className="flex flex-col gap-3 rounded-2xl bg-paper px-4 py-3 text-sm">
               <div>
-                <p className="font-semibold">{session.isAdmin ? "Ref access" : "Group view"}</p>
+                <p className="font-semibold">{session.isAdmin ? "Ref access" : "Participant view"}</p>
                 <p className="text-muted">{session.isAdmin ? "Weights are visible here only" : "Names and percentages only"}</p>
               </div>
-              <button
-                className="rounded-full bg-card px-4 py-2 font-semibold"
-                onClick={async () => {
-                  await api("/api/unlock", { method: "DELETE" });
-                  await reload();
-                }}
-              >
-                Lock
-              </button>
+              <div className="flex flex-wrap gap-2">
+                {session.isAdmin ? (
+                  <button
+                    className="rounded-full bg-card px-4 py-2 font-semibold"
+                    onClick={() => void showParticipantView()}
+                  >
+                    Participant view
+                  </button>
+                ) : (
+                  <Link href="/admin" className="rounded-full bg-card px-4 py-2 font-semibold">
+                    Ref login
+                  </Link>
+                )}
+                <button
+                  className="rounded-full bg-pine px-4 py-2 font-semibold text-white"
+                  onClick={() => void logOut()}
+                >
+                  Log out
+                </button>
+              </div>
             </div>
           </div>
           <nav className="flex flex-wrap gap-2 border-t border-line px-4 py-3 sm:px-6">
@@ -219,6 +274,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </Link>
               );
             })}
+            {!session.isAdmin ? (
+              <Link
+                href="/admin"
+                className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition ${
+                  pathname === "/admin" ? "bg-pine text-white" : "bg-paper text-ink hover:bg-paper-2"
+                }`}
+              >
+                Ref login
+              </Link>
+            ) : null}
           </nav>
         </header>
         {error ? (
