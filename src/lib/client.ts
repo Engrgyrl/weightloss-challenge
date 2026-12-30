@@ -96,6 +96,9 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   });
   const data = (await response.json().catch(() => ({}))) as T & { error?: string };
   if (!response.ok) {
+    if (response.status >= 500) {
+      throw new Error(data.error || "There was a server error.");
+    }
     throw new Error(data.error || "Request failed.");
   }
   return data;

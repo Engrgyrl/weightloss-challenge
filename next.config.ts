@@ -5,6 +5,9 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
+  outputFileTracingIncludes: {
+    "/**": ["./node_modules/@electric-sql/pglite/**/*", "./node_modules/pg/**/*", "./node_modules/pg-*/**/*"],
+  },
   turbopack: {
     rules: {
       "*.css": {

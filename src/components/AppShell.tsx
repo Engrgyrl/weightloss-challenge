@@ -135,7 +135,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   if (!session) {
-    return <div className="px-4 py-10 text-center text-muted">Loading…</div>;
+    return (
+      <div className="px-4 py-10 text-center text-muted">
+        {error ?? "Loading…"}
+      </div>
+    );
   }
 
   if (!session.ready) {
