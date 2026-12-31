@@ -4,9 +4,20 @@ import { sql } from "./db";
 
 const VIEWER_ENV = "CHALLENGE_VIEWER_CODE";
 const ADMIN_ENV = "CHALLENGE_ADMIN_CODE";
+/** Local/e2e only — never valid once the app is published. */
+const FORBIDDEN_PUBLISHED_CODES = new Set(["test-group", "test-admin"]);
 
 function published(): boolean {
   return (process.env.CURSOR_APP_ID?.trim() ?? "") !== "";
+}
+
+/** Drop copy-paste marks that phones and secret pages sometimes add. */
+export function normalizeAccessCode(value: string): string {
+  return value
+    .normalize("NFKC")
+    .replace(/[\u200B-\u200D\u2060\uFEFF]/g, "")
+    .replace(/\u00A0/g, " ")
+    .trim();
 }
 
 function digest(value: string): Buffer {
@@ -15,6 +26,10 @@ function digest(value: string): Buffer {
 
 function sameSecret(left: string, right: string): boolean {
   return timingSafeEqual(digest(left), digest(right));
+}
+
+function rejectedOnPublishedHost(value: string): boolean {
+  return published() && FORBIDDEN_PUBLISHED_CODES.has(value);
 }
 
 async function storedLocalCode(name: "local_viewer_code" | "local_admin_code"): Promise<string> {
@@ -31,8 +46,11 @@ async function storedLocalCode(name: "local_viewer_code" | "local_admin_code"): 
 }
 
 async function configuredCode(envName: string, localName: "local_viewer_code" | "local_admin_code"): Promise<string | null> {
-  const fromEnv = process.env[envName]?.trim() ?? "";
-  if (fromEnv !== "") return fromEnv;
+  const fromEnv = normalizeAccessCode(process.env[envName] ?? "");
+  if (fromEnv !== "") {
+    if (rejectedOnPublishedHost(fromEnv)) return null;
+    return fromEnv;
+  }
   if (published()) return null;
   return storedLocalCode(localName);
 }
@@ -56,15 +74,19 @@ export async function codesReady(): Promise<boolean> {
 }
 
 export async function matchesViewerCode(candidate: string): Promise<boolean> {
+  const normalized = normalizeAccessCode(candidate);
+  if (normalized === "" || rejectedOnPublishedHost(normalized)) return false;
   const expected = await configuredCode(VIEWER_ENV, "local_viewer_code");
-  if (!expected || candidate === "") return false;
-  return sameSecret(candidate, expected);
+  if (!expected) return false;
+  return sameSecret(normalized, expected);
 }
 
 export async function matchesAdminCode(candidate: string): Promise<boolean> {
+  const normalized = normalizeAccessCode(candidate);
+  if (normalized === "" || rejectedOnPublishedHost(normalized)) return false;
   const expected = await configuredCode(ADMIN_ENV, "local_admin_code");
-  if (!expected || candidate === "") return false;
-  return sameSecret(candidate, expected);
+  if (!expected) return false;
+  return sameSecret(normalized, expected);
 }
 
 export async function sessionSecret(): Promise<string> {

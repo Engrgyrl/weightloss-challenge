@@ -1,10 +1,40 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type AdminParticipant, type AdminState } from "@/lib/client";
 import { useShell } from "./AppShell";
 
 const WEEK_LABELS = ["Start", "W1", "W2", "W3", "W4", "W5", "W6"];
+
+type SettingsForm = "fee" | "refs" | "schedule";
+
+// Unsaved edits sit on top of the loaded settings, so background refreshes never discard them.
+type SettingsEdits = {
+  fee?: string;
+  refs?: string;
+  startDate?: string;
+  cutoffTime?: string;
+  overrides?: Record<string, string>;
+};
+
+const FORM_FIELDS: Record<SettingsForm, Array<keyof SettingsEdits>> = {
+  fee: ["fee"],
+  refs: ["refs"],
+  schedule: ["startDate", "cutoffTime", "overrides"],
+};
+
+type SaveStatus = { kind: "saving" | "saved" | "error"; message: string };
+
+function SaveMessage({ status }: { status?: SaveStatus }) {
+  return (
+    <p
+      role="status"
+      className={`text-sm font-semibold ${status ? "mt-2" : ""} ${status?.kind === "error" ? "text-clay" : "text-pine"}`}
+    >
+      {status?.message}
+    </p>
+  );
+}
 
 function livePercents(person: AdminParticipant) {
   const start = person.weeks[0]?.weight ?? null;
@@ -24,11 +54,10 @@ export function AdminView() {
   const [state, setState] = useState<AdminState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("");
-  const [fee, setFee] = useState("20");
-  const [refs, setRefs] = useState("Tereasa or Leslie");
-  const [startDate, setStartDate] = useState("2027-01-05");
-  const [cutoffTime, setCutoffTime] = useState("12:00");
-  const [overrides, setOverrides] = useState<Record<string, string>>({});
+  const [edits, setEdits] = useState<SettingsEdits>({});
+  const [saveStatus, setSaveStatus] = useState<Partial<Record<SettingsForm, SaveStatus>>>({});
+  const loadCount = useRef(0);
+  const appliedLoad = useRef(0);
   const [drawWeek, setDrawWeek] = useState<1 | 2 | 3 | 4>(1);
   const [eligible, setEligible] = useState<Array<{ id: string; name: string }>>([]);
   const [spinName, setSpinName] = useState("Ready");
@@ -36,30 +65,28 @@ export function AdminView() {
   const [drawing, setDrawing] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
 
-  async function loadAdmin() {
+  const loadAdmin = useCallback(async (keepError = false) => {
+    const load = ++loadCount.current;
     try {
       const data = await api<AdminState>("/api/admin/state");
-      setState(data);
-      setFee(String(data.entryFeeDollars));
-      setRefs(data.weighInRefs);
-      setStartDate(data.startDate);
-      setCutoffTime(data.cutoffTime);
-      setOverrides(
-        Object.fromEntries(
-          Object.entries(data.weekDateOverrides ?? {}).map(([week, date]) => [week, date ?? ""]),
-        ),
-      );
-      setError(null);
+      // A slow background refresh must not replace newer data loaded after a save.
+      if (load > appliedLoad.current) {
+        appliedLoad.current = load;
+        setState(data);
+      }
+      if (!keepError) setError(null);
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load the ref panel.");
+      return false;
     }
-  }
+  }, []);
 
   useEffect(() => {
     if (viewer && !viewer.isAdmin) return;
-    const start = window.setTimeout(() => void loadAdmin(), 0);
+    const start = window.setTimeout(() => void loadAdmin(true), 0);
     return () => window.clearTimeout(start);
-  }, [viewer]);
+  }, [viewer, loadAdmin]);
 
   useEffect(() => {
     if (!viewer?.isAdmin) return;
@@ -80,8 +107,45 @@ export function AdminView() {
     return <div className="card px-6 py-10 text-muted">{error ?? "Loading the ref panel…"}</div>;
   }
 
+  const fee = edits.fee ?? String(state.entryFeeDollars);
+  const refs = edits.refs ?? state.weighInRefs;
+  const startDate = edits.startDate ?? state.startDate;
+  const cutoffTime = edits.cutoffTime ?? state.cutoffTime;
+  const savedOverrides: Record<string, string> = Object.fromEntries(
+    Object.entries(state.weekDateOverrides ?? {}).map(([week, date]) => [week, date ?? ""]),
+  );
+  const overrides: Record<string, string> = { ...savedOverrides, ...edits.overrides };
+
   async function refreshAll() {
-    await Promise.all([loadAdmin(), reload()]);
+    const [loaded] = await Promise.all([loadAdmin(), reload()]);
+    return loaded;
+  }
+
+  function editSetting<K extends keyof SettingsEdits>(form: SettingsForm, field: K, value: SettingsEdits[K]) {
+    setEdits((current) => ({ ...current, [field]: value }));
+    setSaveStatus((current) => (current[form]?.kind === "saving" ? current : { ...current, [form]: undefined }));
+  }
+
+  async function saveSettings(form: SettingsForm, body: Record<string, unknown>, failure: string) {
+    if (saveStatus[form]?.kind === "saving") return;
+    const submitted = edits;
+    setSaveStatus((current) => ({ ...current, [form]: { kind: "saving", message: "Saving…" } }));
+    try {
+      await api("/api/admin/settings", { method: "PATCH", body: JSON.stringify(body) });
+      if (await refreshAll()) {
+        setEdits((current) => {
+          const next = { ...current };
+          for (const field of FORM_FIELDS[form]) {
+            if (next[field] === submitted[field]) delete next[field];
+          }
+          return next;
+        });
+      }
+      setSaveStatus((current) => ({ ...current, [form]: { kind: "saved", message: "Saved." } }));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : failure;
+      setSaveStatus((current) => ({ ...current, [form]: { kind: "error", message } }));
+    }
   }
 
   async function addPerson(event: React.FormEvent) {
@@ -506,39 +570,24 @@ export function AdminView() {
           <h2 className="display text-3xl">Admin settings</h2>
           <form
             className="mt-4 flex gap-3"
-            onSubmit={async (event) => {
+            onSubmit={(event) => {
               event.preventDefault();
-              try {
-                await api("/api/admin/settings", {
-                  method: "PATCH",
-                  body: JSON.stringify({ entryFeeDollars: Number(fee) }),
-                });
-                await refreshAll();
-              } catch (err) {
-                setError(err instanceof Error ? err.message : "Could not update the fee.");
-              }
+              void saveSettings("fee", { entryFeeDollars: Number(fee.trim().replace(/^\$/, "")) }, "Could not update the fee.");
             }}
           >
             <input
               value={fee}
-              onChange={(event) => setFee(event.target.value)}
+              onChange={(event) => editSetting("fee", "fee", event.target.value)}
               className="w-28 rounded-2xl border border-line px-4 py-3"
             />
             <button className="rounded-full bg-pine px-5 py-3 font-semibold text-white">Save entry fee</button>
           </form>
+          <SaveMessage status={saveStatus.fee} />
           <form
             className="mt-4 flex flex-col gap-3 sm:flex-row"
-            onSubmit={async (event) => {
+            onSubmit={(event) => {
               event.preventDefault();
-              try {
-                await api("/api/admin/settings", {
-                  method: "PATCH",
-                  body: JSON.stringify({ weighInRefs: refs }),
-                });
-                await refreshAll();
-              } catch (err) {
-                setError(err instanceof Error ? err.message : "Could not update the weigh-in refs.");
-              }
+              void saveSettings("refs", { weighInRefs: refs }, "Could not update the weigh-in refs.");
             }}
           >
             <div className="flex-1">
@@ -546,32 +595,25 @@ export function AdminView() {
               <input
                 id="weigh-in-refs"
                 value={refs}
-                onChange={(event) => setRefs(event.target.value)}
+                onChange={(event) => editSetting("refs", "refs", event.target.value)}
                 placeholder="Tereasa or Leslie"
                 className="w-full rounded-2xl border border-line px-4 py-3"
               />
             </div>
             <button className="rounded-full bg-ink px-5 py-3 font-semibold text-white sm:self-end">Save weigh-in refs</button>
           </form>
+          <SaveMessage status={saveStatus.refs} />
           <form
             className="mt-4 space-y-3"
-            onSubmit={async (event) => {
+            onSubmit={(event) => {
               event.preventDefault();
-              try {
-                await api("/api/admin/settings", {
-                  method: "PATCH",
-                  body: JSON.stringify({
-                    startDate,
-                    cutoffTime,
-                    weekDateOverrides: Object.fromEntries(
-                      Object.entries(overrides).filter(([, date]) => date),
-                    ),
-                  }),
-                });
-                await refreshAll();
-              } catch (err) {
-                setError(err instanceof Error ? err.message : "Could not update the challenge schedule.");
-              }
+              void saveSettings("schedule", {
+                  startDate,
+                  cutoffTime,
+                  weekDateOverrides: Object.fromEntries(
+                    Object.entries(overrides).filter(([, date]) => date),
+                  ),
+                }, "Could not update the challenge schedule.");
             }}
           >
             <label className="block text-sm font-semibold" htmlFor="challenge-start-date">Challenge start date</label>
@@ -579,7 +621,7 @@ export function AdminView() {
               id="challenge-start-date"
               type="date"
               value={startDate}
-              onChange={(event) => setStartDate(event.target.value)}
+              onChange={(event) => editSetting("schedule", "startDate", event.target.value)}
               className="w-full rounded-2xl border border-line px-4 py-3"
             />
             <label className="block text-sm font-semibold" htmlFor="cutoff-time">Weigh-in cutoff time (MT)</label>
@@ -587,7 +629,7 @@ export function AdminView() {
               id="cutoff-time"
               type="time"
               value={cutoffTime}
-              onChange={(event) => setCutoffTime(event.target.value)}
+              onChange={(event) => editSetting("schedule", "cutoffTime", event.target.value)}
               className="w-full rounded-2xl border border-line px-4 py-3"
             />
             <p className="text-sm text-muted">Weeks follow the start date in 7-day steps. Leave a week blank to use that date, or set one date for a holiday.</p>
@@ -599,7 +641,7 @@ export function AdminView() {
                     type="date"
                     value={overrides[String(week.week)] ?? ""}
                     onChange={(event) =>
-                      setOverrides((current) => ({ ...current, [String(week.week)]: event.target.value }))
+                      editSetting("schedule", "overrides", { ...edits.overrides, [String(week.week)]: event.target.value })
                     }
                     className="w-full rounded-2xl border border-line px-4 py-3"
                   />
@@ -609,6 +651,7 @@ export function AdminView() {
             </div>
             <button className="rounded-full bg-pine px-5 py-3 font-semibold text-white">Save schedule</button>
           </form>
+          <SaveMessage status={saveStatus.schedule} />
           <p className="mt-4 text-sm text-muted">
             Weigh-in refs and the schedule appear in the rules. The ref panel is unlocked with the admin password. Group viewers never receive raw weights.
           </p>
@@ -650,6 +693,8 @@ export function AdminView() {
                     const data = (await response.json().catch(() => ({}))) as { error?: string };
                     if (!response.ok) throw new Error(data.error || "Could not import the backup.");
                     await refreshAll();
+                    setEdits({});
+                    setSaveStatus({});
                   } catch (err) {
                     setError(err instanceof Error ? err.message : "Could not import the backup.");
                   }

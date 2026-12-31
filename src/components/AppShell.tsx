@@ -33,6 +33,42 @@ const ADMIN_NAV = [
   { href: "/admin", label: "Ref Panel" },
 ];
 
+function PasswordField({
+  id,
+  value,
+  onChange,
+  className,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  className: string;
+}) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="flex gap-2">
+      <input
+        id={id}
+        type={visible ? "text" : "password"}
+        autoComplete="current-password"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className={className}
+      />
+      <button
+        type="button"
+        className="shrink-0 rounded-2xl border border-line px-4 font-semibold text-ink"
+        onClick={() => setVisible((current) => !current)}
+      >
+        {visible ? "Hide" : "Show"}
+      </button>
+    </div>
+  );
+}
+
 function ParticipantPasswordGate({
   onUnlocked,
 }: {
@@ -70,12 +106,10 @@ function ParticipantPasswordGate({
           <label className="block text-lg font-semibold" htmlFor="access-code">
             Password
           </label>
-          <input
+          <PasswordField
             id="access-code"
-            type="password"
-            autoComplete="current-password"
             value={code}
-            onChange={(event) => setCode(event.target.value)}
+            onChange={setCode}
             className="w-full rounded-2xl border border-line px-4 py-3 text-lg"
           />
           {error ? <p className="text-base text-clay">{error}</p> : null}
@@ -127,12 +161,10 @@ function AdminPasswordGate({ onUnlocked }: { onUnlocked: () => Promise<void> }) 
           <label className="block text-sm font-semibold" htmlFor="access-code">
             Admin password
           </label>
-          <input
+          <PasswordField
             id="access-code"
-            type="password"
-            autoComplete="current-password"
             value={code}
-            onChange={(event) => setCode(event.target.value)}
+            onChange={setCode}
             className="w-full rounded-2xl border border-line px-4 py-3 text-base"
           />
           {error ? <p className="text-sm text-clay">{error}</p> : null}

@@ -563,17 +563,43 @@ async function main() {
         await visible(page.getByRole("link", { name: "Ref login" })).first().click();
         await login(page, ADMIN);
         await openAdmin(page);
-        await visible(page.locator("#weigh-in-refs")).fill("Tereasa or Jordan");
-        await visible(page.getByRole("button", { name: "Save weigh-in refs" })).click();
-        await page.waitForTimeout(400);
-        await visible(page.locator("#challenge-start-date")).fill("2027-01-06");
-        await visible(page.locator("#cutoff-time")).fill("13:00");
-        await visible(page.locator("label").filter({ hasText: "Week 2 override" }).locator("input")).fill("2027-01-21");
-        await visible(page.getByRole("button", { name: "Save schedule" })).click();
-        await page.waitForTimeout(500);
-        await page.locator("form").filter({ has: page.getByRole("button", { name: "Save entry fee" }) }).locator("input").fill("25");
+        const refsInput = visible(page.locator("#weigh-in-refs"));
+        const startInput = visible(page.locator("#challenge-start-date"));
+        const cutoffInput = visible(page.locator("#cutoff-time"));
+        const overrideInput = visible(page.locator("label").filter({ hasText: "Week 2 override" }).locator("input"));
+        const feeForm = page.locator("form").filter({ has: page.getByRole("button", { name: "Save entry fee" }) });
+        const feeInput = feeForm.locator("input");
+        const feeStatus = feeForm.locator("xpath=following-sibling::p[1]");
+
+        await feeInput.fill("0");
         await visible(page.getByRole("button", { name: "Save entry fee" })).click();
-        await page.waitForTimeout(500);
+        await feeStatus.filter({ hasText: "Enter an entry fee between $1 and $500." }).waitFor({ timeout: 8000 });
+        check(true, "invalid entry fee shows an error beside its save button");
+
+        await refsInput.fill("Tereasa or Jordan");
+        await startInput.fill("2027-01-06");
+        await cutoffInput.fill("13:00");
+        await overrideInput.fill("2027-01-21");
+        await feeInput.fill("25");
+        const refreshed = page.waitForResponse((response) => response.url().includes("/api/admin/state"));
+        await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+        await refreshed;
+        await page.waitForTimeout(300);
+        check(
+          (await refsInput.inputValue()) === "Tereasa or Jordan" &&
+            (await startInput.inputValue()) === "2027-01-06" &&
+            (await cutoffInput.inputValue()) === "13:00" &&
+            (await overrideInput.inputValue()) === "2027-01-21" &&
+            (await feeInput.inputValue()) === "25",
+          "unsaved settings survive a background refresh",
+        );
+
+        for (const [index, label] of ["Save weigh-in refs", "Save schedule", "Save entry fee"].entries()) {
+          await visible(page.getByRole("button", { name: label })).click();
+          await page.getByRole("status").filter({ hasText: "Saved." }).nth(index).waitFor({ timeout: 8000 });
+          check(true, `${label} confirms the save`);
+          if (index === 0) check((await feeInput.inputValue()) === "25", "saving one setting keeps unsaved edits in the others");
+        }
 
         await page.goto(`${BASE}/rules`, { waitUntil: "networkidle" });
         await page.getByRole("heading", { name: "Rules" }).waitFor();

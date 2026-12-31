@@ -1,25 +1,41 @@
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { PGlite } from "@electric-sql/pglite";
-import pg from "pg";
+import type { PGlite } from "@electric-sql/pglite";
+import type pg from "pg";
 
-const databaseUrl = process.env.DATABASE_URL?.trim() ?? "";
-const published = (process.env.CURSOR_APP_ID?.trim() ?? "") !== "";
+// Read these when a query runs. The published server receives them at runtime,
+// and a value captured while the module first loads can be empty.
+function databaseUrl(): string {
+  return process.env.DATABASE_URL?.trim() ?? "";
+}
+
+function published(): boolean {
+  return (process.env.CURSOR_APP_ID?.trim() ?? "") !== "";
+}
+
 const cache = globalThis as unknown as { dbPool?: pg.Pool; dbLocal?: Promise<PGlite> };
 
 export type QueryFn = <T = Record<string, unknown>>(text: string, params?: unknown[]) => Promise<T[]>;
+
+async function pool(): Promise<pg.Pool> {
+  // Loaded only when the hosted database is in use. A static import of the local
+  // database engine runs while the API route loads, and a failure there returns
+  // an empty 500 before the route can answer.
+  const { default: pg } = await import("pg");
+  cache.dbPool ??= new pg.Pool({ connectionString: databaseUrl(), max: 5 });
+  return cache.dbPool;
+}
 
 export async function sql<T = Record<string, unknown>>(
   text: string,
   params: unknown[] = [],
 ): Promise<T[]> {
-  if (databaseUrl !== "") {
-    cache.dbPool ??= new pg.Pool({ connectionString: databaseUrl, max: 5 });
-    return (await cache.dbPool.query(text, params)).rows as T[];
+  if (databaseUrl() !== "") {
+    return (await (await pool()).query(text, params)).rows as T[];
   }
   const building =
     process.env.npm_lifecycle_event === "build" || process.env.NEXT_PHASE === "phase-production-build";
-  if (published && !building) {
+  if (published() && !building) {
     throw new Error("DATABASE_URL is not set: declare the database in cursor-app.json and publish again");
   }
   cache.dbLocal ??= startLocal().catch((error: unknown) => {
@@ -30,9 +46,8 @@ export async function sql<T = Record<string, unknown>>(
 }
 
 export async function withTransaction<T>(fn: (query: QueryFn) => Promise<T>): Promise<T> {
-  if (databaseUrl !== "") {
-    cache.dbPool ??= new pg.Pool({ connectionString: databaseUrl, max: 5 });
-    const client = await cache.dbPool.connect();
+  if (databaseUrl() !== "") {
+    const client = await (await pool()).connect();
     const query: QueryFn = async (text, params = []) => (await client.query(text, params)).rows;
     try {
       await client.query("begin");
@@ -48,7 +63,7 @@ export async function withTransaction<T>(fn: (query: QueryFn) => Promise<T>): Pr
   }
   const building =
     process.env.npm_lifecycle_event === "build" || process.env.NEXT_PHASE === "phase-production-build";
-  if (published && !building) {
+  if (published() && !building) {
     throw new Error("DATABASE_URL is not set: declare the database in cursor-app.json and publish again");
   }
   cache.dbLocal ??= startLocal().catch((error: unknown) => {
@@ -75,6 +90,7 @@ function migrationsDir(): string {
 }
 
 async function startLocal(): Promise<PGlite> {
+  const { PGlite } = await import("@electric-sql/pglite");
   const dataDir = localDataDir();
   if (dataDir) await mkdir(dataDir, { recursive: true });
   const db = new PGlite(dataDir);
