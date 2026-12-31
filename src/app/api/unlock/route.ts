@@ -1,5 +1,5 @@
 import { jsonError, privateJson, rejectCrossSite } from "@/lib/auth";
-import { codesReady, matchesAdminCode, matchesViewerCode } from "@/lib/passwords";
+import { codesReady, matchesAdminCode, matchesViewerCode, normalizeAccessCode } from "@/lib/passwords";
 import { clearUnlockFailures, recordUnlockFailure, tooManyUnlockAttempts } from "@/lib/rate-limit";
 import { clearSessionCookie, createSessionToken, readSession, revokeSession, sessionCookie } from "@/lib/session";
 
@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     return jsonError(429, "Too many tries. Wait a few minutes and try again.");
   }
   const body = (await request.json().catch(() => null)) as { code?: unknown; role?: unknown } | null;
-  const code = typeof body?.code === "string" ? body.code.trim() : "";
+  const code = typeof body?.code === "string" ? normalizeAccessCode(body.code) : "";
   const adminOnly = body?.role === "admin";
   if (code.length < 1) return jsonError(400, "Enter the password.");
   if (code.length > 200) return jsonError(400, "That password didn't work. Please try again.");
